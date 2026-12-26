@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ChevronRight } from 'lucide-react';
 import {
   ANALYSIS_PERIOD_OPTIONS,
@@ -12,7 +12,7 @@ import {
   isBodyLogRecorded,
   computeBodyMetrics,
 } from '../utils/workoutUtils';
-import { HorizontalSwipeRow } from '../components/CommonComponents';
+import { HorizontalSwipeRow, AnalysisModeToggle } from '../components/CommonComponents';
 import {
   MiniBarChart,
   MiniLineChart,
@@ -164,40 +164,146 @@ export default function BodyAnalysisView({
 
   const showChart = (key) => selectedMetric === 'ALL' || selectedMetric === key;
 
+  // 좌우 스와이프로 신체 → 운동 분석 전환
+  const [swipeX, setSwipeX] = useState(0);
+  const [isSwiping, setIsSwiping] = useState(false);
+  const swipeStateRef = useRef(null);
+  const suppressSwipeClickRef = useRef(false);
+  const removeSwipeListenersRef = useRef(null);
+  const onSwitchRef = useRef(onSwitchToTraining);
+  onSwitchRef.current = onSwitchToTraining;
+
+  useEffect(() => {
+    return () => {
+      if (removeSwipeListenersRef.current) {
+        removeSwipeListenersRef.current();
+        removeSwipeListenersRef.current = null;
+      }
+    };
+  }, []);
+
+  const handlePagePointerDown = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const target = e.target;
+    if (target instanceof HTMLElement && target.closest('[data-horizontal-scroll]')) {
+      return;
+    }
+
+    if (removeSwipeListenersRef.current) {
+      removeSwipeListenersRef.current();
+      removeSwipeListenersRef.current = null;
+    }
+
+    swipeStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: Date.now(),
+      locked: null,
+      dx: 0,
+    };
+
+    const handleMove = (ev) => {
+      const state = swipeStateRef.current;
+      if (!state || ev.pointerId !== state.pointerId) return;
+
+      const dx = ev.clientX - state.startX;
+      const dy = ev.clientY - state.startY;
+
+      if (state.locked === null) {
+        if (Math.hypot(dx, dy) < 12) return;
+        if (Math.abs(dy) >= Math.abs(dx)) {
+          swipeStateRef.current = null;
+          detach();
+          return;
+        }
+        state.locked = 'swipe';
+        suppressSwipeClickRef.current = true;
+        setIsSwiping(true);
+      }
+
+      if (state.locked === 'swipe') {
+        state.dx = dx;
+        const factor = dx > 0 ? 0.16 : 0.42;
+        setSwipeX(Math.max(-68, Math.min(68, dx * factor)));
+      }
+    };
+
+    const handleEnd = (ev) => {
+      const state = swipeStateRef.current;
+      if (!state || (ev && ev.pointerId !== state.pointerId)) return;
+
+      swipeStateRef.current = null;
+      detach();
+
+      if (state.locked === 'swipe') {
+        const elapsed = Math.max(1, Date.now() - state.startTime);
+        const velocity = state.dx / elapsed;
+        if (state.dx <= -48 || (state.dx <= -26 && velocity <= -0.3)) {
+          onSwitchRef.current?.();
+        }
+        setIsSwiping(false);
+        setSwipeX(0);
+        setTimeout(() => {
+          suppressSwipeClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    const detach = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
+      if (removeSwipeListenersRef.current === detach) {
+        removeSwipeListenersRef.current = null;
+      }
+    };
+
+    removeSwipeListenersRef.current = detach;
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleEnd);
+    window.addEventListener('pointercancel', handleEnd);
+  };
+
+  const handlePageClickCapture = (e) => {
+    if (suppressSwipeClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressSwipeClickRef.current = false;
+    }
+  };
+
   return (
-    <div className="min-h-screen flex flex-col pb-28">
+    <div
+      onPointerDown={handlePagePointerDown}
+      onClickCapture={handlePageClickCapture}
+      style={{ touchAction: 'pan-y' }}
+      className="min-h-screen flex flex-col pb-28 overflow-x-hidden"
+    >
       <header className="px-4 pt-5 pb-3 flex items-end justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[11px] font-medium text-stone-400 tracking-wide">BODY ANALYSIS</p>
           <h1 className="text-xl font-bold text-stone-900 tracking-tight">신체 분석</h1>
         </div>
 
-        <div
-          className="inline-flex items-center p-1 rounded-xl bg-[#F0EFEA] border border-stone-200/80 shrink-0"
-          role="tablist"
-          aria-label="분석 유형 전환"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={true}
-            className="px-3 py-1.5 rounded-lg text-xs bg-white text-stone-900 font-bold shadow-sm transition-colors whitespace-nowrap"
-          >
-            신체
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={false}
-            onClick={onSwitchToTraining}
-            className="px-3 py-1.5 rounded-lg text-xs text-stone-500 font-medium transition-colors whitespace-nowrap"
-          >
-            운동
-          </button>
-        </div>
+        <AnalysisModeToggle
+          mode="body"
+          onChange={(next) => {
+            if (next === 'training') onSwitchToTraining?.();
+          }}
+        />
       </header>
 
-      <div className="mx-3 bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden">
+      <div
+        style={{
+          transform: `translate3d(${swipeX}px, 0, 0)`,
+          opacity: 1 - Math.min(0.32, Math.abs(swipeX) / 140),
+          transition: isSwiping
+            ? 'none'
+            : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out',
+        }}
+        className="mx-3 bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden"
+      >
         {/* 지표 필터 탭 */}
         <div className="px-3 py-2.5 border-b border-stone-100 bg-[#FAF9F6]/60">
           <HorizontalSwipeRow innerClassName="gap-1.5">

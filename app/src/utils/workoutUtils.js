@@ -2,6 +2,7 @@ import {
   PRESET_PART_COLORS,
   EQUIPMENT_META,
   INITIAL_CARDIO_COLOR,
+  DEFAULT_BODY_FIELD_ORDER,
   CARDIO_BASE_META,
   WEEKDAY_LABELS,
 } from '../constants/tokens';
@@ -178,6 +179,23 @@ export function computeBodyMetrics(log, fallbackBaseBmr = null) {
     totalBurn,
     deficit,
   };
+}
+
+export function normalizeBodyFieldOrder(order) {
+  if (!Array.isArray(order)) return [...DEFAULT_BODY_FIELD_ORDER];
+  const validSet = new Set(DEFAULT_BODY_FIELD_ORDER);
+  const seen = new Set();
+  const next = [];
+  for (const key of order) {
+    if (typeof key === 'string' && validSet.has(key) && !seen.has(key)) {
+      seen.add(key);
+      next.push(key);
+    }
+  }
+  for (const key of DEFAULT_BODY_FIELD_ORDER) {
+    if (!seen.has(key)) next.push(key);
+  }
+  return next;
 }
 
 export function formatNumber(num, decimals = 0) {

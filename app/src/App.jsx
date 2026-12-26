@@ -31,6 +31,7 @@ import {
   generateId,
   getFieldPrefsForExercise,
   isBodyLogRecorded,
+  normalizeBodyFieldOrder,
 } from './utils/workoutUtils';
 import { buildBackupPayload, exportBackupFile } from './utils/backupUtils';
 import { AppErrorBoundary } from './components/CommonComponents';
@@ -118,7 +119,8 @@ export default function App() {
       saved && typeof saved.barColor === 'string' && saved.barColor.trim()
         ? saved.barColor
         : INITIAL_BODY_BAR_COLOR;
-    return { baseBmr, barColor };
+    const fieldOrder = normalizeBodyFieldOrder(saved?.fieldOrder);
+    return { baseBmr, barColor, fieldOrder };
   });
   const [theme, setTheme] = useState(() =>
     loadFromStorage(STORAGE_KEYS.theme, 'light') === 'dark' ? 'dark' : 'light'
@@ -417,6 +419,9 @@ export default function App() {
         nextSettings?.barColor && String(nextSettings.barColor).trim()
           ? nextSettings.barColor
           : prev.barColor || INITIAL_BODY_BAR_COLOR,
+      fieldOrder: normalizeBodyFieldOrder(
+        nextSettings?.fieldOrder !== undefined ? nextSettings.fieldOrder : prev.fieldOrder
+      ),
     }));
   }, []);
 
@@ -1277,6 +1282,7 @@ export default function App() {
               onChangeDate={setBodyTabDate}
               onSaveBodyLog={handleSaveBodyLog}
               onSaveBodyPinnedMemo={handleSaveBodyPinnedMemo}
+              onUpdateBodySettings={handleUpdateBodySettings}
               onOpenBodySettings={handleOpenBodySettings}
               saveDraftRef={activeSaveDraftRef}
             />
@@ -1297,6 +1303,7 @@ export default function App() {
                   }
                   onSaveBodyLog={handleSaveBodyLog}
                   onSaveBodyPinnedMemo={handleSaveBodyPinnedMemo}
+                  onUpdateBodySettings={handleUpdateBodySettings}
                   onOpenBodySettings={handleOpenBodySettings}
                   backLabel={
                     bodyAnalysisSubScreen === 'monthlyMemos'
@@ -1661,7 +1668,9 @@ export default function App() {
                   onChangeDate={setHomeBodyDate}
                   onSaveBodyLog={handleSaveBodyLog}
                   onSaveBodyPinnedMemo={handleSaveBodyPinnedMemo}
+                  onUpdateBodySettings={handleUpdateBodySettings}
                   onOpenBodySettings={handleOpenBodySettings}
+                  backLabel="홈으로 돌아가기"
                   onBack={() => {
                     setHomeScreen('calendar');
                     window.scrollTo({ top: 0 });

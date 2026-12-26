@@ -88,9 +88,18 @@ export const INITIAL_EQUIPMENT_COLORS = {
 
 export const INITIAL_CARDIO_COLOR = '#0891B2';
 export const INITIAL_BODY_BAR_COLOR = '#0D9488';
+export const DEFAULT_BODY_FIELD_ORDER = [
+  'weight',
+  'waist',
+  'hrv',
+  'activeKcal',
+  'intakeKcal',
+  'proteinG',
+];
 export const DEFAULT_BODY_SETTINGS = {
   baseBmr: null,
   barColor: INITIAL_BODY_BAR_COLOR,
+  fieldOrder: DEFAULT_BODY_FIELD_ORDER,
 };
 export const CARDIO_BASE_META = {
   key: 'cardio',

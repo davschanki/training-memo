@@ -98,6 +98,7 @@ export function HorizontalSwipeRow({ children, className = '', innerClassName = 
   return (
     <div
       ref={containerRef}
+      data-horizontal-scroll="true"
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={endDrag}
@@ -110,26 +111,109 @@ export function HorizontalSwipeRow({ children, className = '', innerClassName = 
   );
 }
 
-export function WorkoutModeToggle({ mode, onChange, className = '' }) {
+function SwipeSegmentedToggle({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  className = '',
+  buttonClassName = 'py-2 rounded-lg text-xs',
+}) {
+  const containerRef = useRef(null);
+  const swipeRef = useRef(null);
+  const suppressClickRef = useRef(false);
+
+  const handlePointerDown = (e) => {
+    e.stopPropagation();
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    swipeRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+    };
+
+    const handleMove = (ev) => {
+      const state = swipeRef.current;
+      if (!state || ev.pointerId !== state.pointerId) return;
+      const dx = ev.clientX - state.startX;
+      const dy = ev.clientY - state.startY;
+      if (!state.moved && Math.abs(dx) >= 12 && Math.abs(dx) > Math.abs(dy)) {
+        state.moved = true;
+        suppressClickRef.current = true;
+      }
+      if (state.moved && containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        if (rect.width > 0) {
+          const idx = ev.clientX - rect.left < rect.width / 2 ? 0 : 1;
+          const targetKey = options[idx]?.key;
+          if (targetKey && targetKey !== value) {
+            onChange?.(targetKey);
+          }
+        }
+      }
+    };
+
+    const handleEnd = (ev) => {
+      const state = swipeRef.current;
+      if (!state || (ev && ev.pointerId !== state.pointerId)) return;
+      if (state.moved && containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        if (rect.width > 0) {
+          const idx = ev.clientX - rect.left < rect.width / 2 ? 0 : 1;
+          const targetKey = options[idx]?.key;
+          if (targetKey) onChange?.(targetKey);
+        }
+      }
+      swipeRef.current = null;
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
+      if (state.moved) {
+        setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleEnd);
+    window.addEventListener('pointercancel', handleEnd);
+  };
+
+  const handleClickCapture = (e) => {
+    if (suppressClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClickRef.current = false;
+    }
+  };
+
   return (
     <div
-      className={`grid grid-cols-2 p-1 rounded-xl bg-[#F0EFEA] border border-stone-200/80 ${className}`}
+      ref={containerRef}
+      data-no-swipe-back="true"
+      onTouchStart={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+      onTouchEnd={(e) => e.stopPropagation()}
+      onPointerDown={handlePointerDown}
+      onClickCapture={handleClickCapture}
+      style={{ touchAction: 'pan-y' }}
+      className={`p-1 rounded-xl bg-[#F0EFEA] border border-stone-200/80 select-none ${className}`}
       role="tablist"
-      aria-label="운동 유형 전환"
+      aria-label={ariaLabel}
     >
-      {[
-        { key: 'strength', label: '근력' },
-        { key: 'cardio', label: '유산소' },
-      ].map((opt) => {
-        const isSelected = mode === opt.key;
+      {options.map((opt) => {
+        const isSelected = value === opt.key;
         return (
           <button
             key={opt.key}
             type="button"
             role="tab"
             aria-selected={isSelected}
-            onClick={() => onChange(opt.key)}
-            className={`py-2 rounded-lg text-xs transition-colors ${
+            onClick={() => onChange?.(opt.key)}
+            className={`${buttonClassName} transition-colors whitespace-nowrap ${
               isSelected
                 ? 'bg-white text-stone-900 font-bold shadow-sm'
                 : 'text-stone-500 font-medium'
@@ -140,6 +224,38 @@ export function WorkoutModeToggle({ mode, onChange, className = '' }) {
         );
       })}
     </div>
+  );
+}
+
+export function WorkoutModeToggle({ mode, onChange, className = '' }) {
+  return (
+    <SwipeSegmentedToggle
+      options={[
+        { key: 'strength', label: '근력' },
+        { key: 'cardio', label: '유산소' },
+      ]}
+      value={mode}
+      onChange={onChange}
+      ariaLabel="운동 유형 전환"
+      className={`grid grid-cols-2 ${className}`}
+      buttonClassName="py-2 rounded-lg text-xs"
+    />
+  );
+}
+
+export function AnalysisModeToggle({ mode, onChange, className = '' }) {
+  return (
+    <SwipeSegmentedToggle
+      options={[
+        { key: 'body', label: '신체' },
+        { key: 'training', label: '운동' },
+      ]}
+      value={mode}
+      onChange={onChange}
+      ariaLabel="분석 유형 전환"
+      className={`inline-flex items-center shrink-0 ${className}`}
+      buttonClassName="px-3 py-1.5 rounded-lg text-xs"
+    />
   );
 }
 

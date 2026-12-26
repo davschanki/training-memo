@@ -189,13 +189,7 @@ export default function SettingsView({
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span
-                  className="w-4 h-1.5 rounded-full"
-                  style={{ backgroundColor: bodySettings.barColor || INITIAL_BODY_BAR_COLOR }}
-                />
-                <ChevronRight className="w-4 h-4 text-stone-300" />
-              </div>
+              <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
             </button>
 
             <button
@@ -356,13 +350,7 @@ export default function SettingsView({
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span
-                  className="w-6 h-[3px] rounded-full"
-                  style={{ backgroundColor: currentBarColor }}
-                />
-                <ChevronRight className="w-4 h-4 text-stone-300" />
-              </div>
+              <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
             </button>
           </section>
         </main>

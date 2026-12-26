@@ -619,18 +619,9 @@ export default function HomeCalendarView({
               aria-label={
                 todayCardPage === 0 ? '오늘의 트레이닝 상세 보기' : '오늘의 신체 기록 열기'
               }
-              className="flex items-center gap-1 text-[11px] text-stone-400 active:text-stone-700 shrink-0 min-w-0 max-w-[42%]"
+              className="p-0.5 flex items-center justify-center text-stone-300 active:text-stone-700 shrink-0"
             >
-              {todayCardPage === 0 && todaySummary.hasAny && (
-                <span className="tabular-nums truncate">{todaySummary.summaryLine}</span>
-              )}
-              {todayCardPage === 1 && todayBodySummary.hasBody && (
-                <span
-                  className="w-3 h-[3px] rounded-full shrink-0"
-                  style={{ backgroundColor: bodyBarColor }}
-                />
-              )}
-              <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
+              <ChevronRight className="w-4 h-4 shrink-0" />
             </button>
           </div>
 

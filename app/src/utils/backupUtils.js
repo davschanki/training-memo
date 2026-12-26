@@ -4,7 +4,7 @@ import {
   INITIAL_BODY_BAR_COLOR,
   DEFAULT_BODY_SETTINGS,
 } from '../constants/tokens';
-import { isBodyLogRecorded } from './workoutUtils';
+import { isBodyLogRecorded, normalizeBodyFieldOrder } from './workoutUtils';
 
 export const BACKUP_SCHEMA_VERSION = 2;
 
@@ -93,6 +93,7 @@ export function buildBackupPayload({
             barColor: isValidNonEmptyString(bodySettings.barColor)
               ? bodySettings.barColor
               : INITIAL_BODY_BAR_COLOR,
+            fieldOrder: normalizeBodyFieldOrder(bodySettings.fieldOrder),
           }
         : { ...DEFAULT_BODY_SETTINGS },
       theme,
@@ -301,6 +302,7 @@ export function parseAndValidateBackup(rawText) {
     barColor: isValidNonEmptyString(rawBodySettings.barColor)
       ? rawBodySettings.barColor
       : INITIAL_BODY_BAR_COLOR,
+    fieldOrder: normalizeBodyFieldOrder(rawBodySettings.fieldOrder),
   };
 
   const normalizedData = {

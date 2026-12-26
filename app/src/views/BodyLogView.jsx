@@ -8,6 +8,7 @@ import {
   Pin,
   X,
   MessageSquare,
+  Pencil,
 } from 'lucide-react';
 import {
   WEEKDAY_LABELS,
@@ -22,6 +23,7 @@ import {
   formatNumber,
   isBodyLogRecorded,
   computeBodyMetrics,
+  normalizeBodyFieldOrder,
 } from '../utils/workoutUtils';
 
 // ============================================================================
@@ -79,6 +81,7 @@ export default function BodyLogView({
   onChangeDate,
   onSaveBodyLog,
   onSaveBodyPinnedMemo,
+  onUpdateBodySettings,
   onOpenBodySettings,
   backLabel = '뒤로 가기',
   onBack = null,
@@ -87,11 +90,17 @@ export default function BodyLogView({
 }) {
   const barColor = bodySettings?.barColor || INITIAL_BODY_BAR_COLOR;
   const baseBmr = bodySettings?.baseBmr ?? null;
+  const savedFieldOrder = useMemo(
+    () => normalizeBodyFieldOrder(bodySettings?.fieldOrder),
+    [bodySettings?.fieldOrder]
+  );
   const existingLog = bodyLogs[dateKey] || null;
 
   const [form, setForm] = useState(() => buildFormFromLog(existingLog));
   const [isPinnedOpen, setIsPinnedOpen] = useState(false);
   const [isEnergyBalanceOpen, setIsEnergyBalanceOpen] = useState(false);
+  const [isOrderEditOpen, setIsOrderEditOpen] = useState(false);
+  const [fieldDragState, setFieldDragState] = useState(null); // { activeKey, list }
   const [draftPinnedMemo, setDraftPinnedMemo] = useState(bodyPinnedMemo || '');
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [pickerMonth, setPickerMonth] = useState(() => {
@@ -107,6 +116,20 @@ export default function BodyLogView({
   existingLogRef.current = existingLog;
   const bodyLogsRef = useRef(bodyLogs);
   bodyLogsRef.current = bodyLogs;
+  const bodySettingsRef = useRef(bodySettings);
+  bodySettingsRef.current = bodySettings;
+  const fieldItemRefs = useRef({});
+  const fieldDragRef = useRef(null);
+  const removeFieldDragListenersRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (removeFieldDragListenersRef.current) {
+        removeFieldDragListenersRef.current();
+        removeFieldDragListenersRef.current = null;
+      }
+    };
+  }, []);
 
   // 날짜 변경 시 해당 날짜의 저장 데이터로 폼 초기화
   useEffect(() => {
@@ -293,50 +316,140 @@ export default function BodyLogView({
     return cells;
   }, [pickerYear, pickerMonthIdx, weekStartDay]);
 
-  const numericInputs = [
-    {
-      key: 'weight',
-      label: '체중',
-      unit: 'kg',
-      inputMode: 'decimal',
-      placeholder: previousHints.weight || '0.0',
-    },
-    {
-      key: 'waist',
-      label: '허리둘레',
-      unit: 'cm',
-      inputMode: 'decimal',
-      placeholder: previousHints.waist || '0.0',
-    },
-    {
-      key: 'hrv',
-      label: 'HRV',
-      unit: 'ms',
-      inputMode: 'numeric',
-      placeholder: previousHints.hrv || '0',
-    },
-    {
-      key: 'activeKcal',
-      label: '활동 칼로리',
-      unit: 'kcal',
-      inputMode: 'numeric',
-      placeholder: previousHints.activeKcal || '0',
-    },
-    {
-      key: 'intakeKcal',
-      label: '섭취 칼로리',
-      unit: 'kcal',
-      inputMode: 'numeric',
-      placeholder: previousHints.intakeKcal || '0',
-    },
-    {
-      key: 'proteinG',
-      label: '단백질',
-      unit: 'g',
-      inputMode: 'numeric',
-      placeholder: previousHints.proteinG || '0',
-    },
-  ];
+  const numericInputMap = useMemo(
+    () => ({
+      weight: {
+        key: 'weight',
+        label: '체중',
+        unit: 'kg',
+        inputMode: 'decimal',
+        placeholder: previousHints.weight || '0.0',
+      },
+      waist: {
+        key: 'waist',
+        label: '허리둘레',
+        unit: 'cm',
+        inputMode: 'decimal',
+        placeholder: previousHints.waist || '0.0',
+      },
+      hrv: {
+        key: 'hrv',
+        label: 'HRV',
+        unit: 'ms',
+        inputMode: 'numeric',
+        placeholder: previousHints.hrv || '0',
+      },
+      activeKcal: {
+        key: 'activeKcal',
+        label: '활동 칼로리',
+        unit: 'kcal',
+        inputMode: 'numeric',
+        placeholder: previousHints.activeKcal || '0',
+      },
+      intakeKcal: {
+        key: 'intakeKcal',
+        label: '섭취 칼로리',
+        unit: 'kcal',
+        inputMode: 'numeric',
+        placeholder: previousHints.intakeKcal || '0',
+      },
+      proteinG: {
+        key: 'proteinG',
+        label: '단백질',
+        unit: 'g',
+        inputMode: 'numeric',
+        placeholder: previousHints.proteinG || '0',
+      },
+    }),
+    [previousHints]
+  );
+
+  const displayedOrder = fieldDragState ? fieldDragState.list : savedFieldOrder;
+  const numericInputs = displayedOrder.map((key) => numericInputMap[key]).filter(Boolean);
+
+  const startFieldDrag = (e, activeKey) => {
+    if (!isOrderEditOpen) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (removeFieldDragListenersRef.current) {
+      removeFieldDragListenersRef.current();
+      removeFieldDragListenersRef.current = null;
+    }
+
+    const initialList = [...savedFieldOrder];
+    fieldDragRef.current = {
+      pointerId: e.pointerId,
+      activeKey,
+      list: initialList,
+    };
+    setFieldDragState({ activeKey, list: initialList });
+
+    const handleMove = (ev) => {
+      const state = fieldDragRef.current;
+      if (!state || ev.pointerId !== state.pointerId) return;
+      ev.preventDefault();
+
+      const { clientX, clientY } = ev;
+      let targetKey = null;
+
+      for (const k of state.list) {
+        const el = fieldItemRefs.current[k];
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (
+          clientX >= rect.left &&
+          clientX <= rect.right &&
+          clientY >= rect.top &&
+          clientY <= rect.bottom
+        ) {
+          targetKey = k;
+          break;
+        }
+      }
+
+      if (!targetKey || targetKey === state.activeKey) return;
+
+      const fromIdx = state.list.indexOf(state.activeKey);
+      const toIdx = state.list.indexOf(targetKey);
+      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+
+      const nextList = [...state.list];
+      nextList.splice(fromIdx, 1);
+      nextList.splice(toIdx, 0, state.activeKey);
+      state.list = nextList;
+      setFieldDragState({ activeKey: state.activeKey, list: nextList });
+    };
+
+    const handleEnd = (ev) => {
+      const state = fieldDragRef.current;
+      if (!state || (ev && ev.pointerId !== state.pointerId)) return;
+
+      const finalList = [...state.list];
+      fieldDragRef.current = null;
+      detach();
+      setFieldDragState(null);
+      onUpdateBodySettings?.({
+        ...bodySettingsRef.current,
+        fieldOrder: finalList,
+      });
+    };
+
+    const detach = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
+      if (removeFieldDragListenersRef.current === detach) {
+        removeFieldDragListenersRef.current = null;
+      }
+    };
+
+    removeFieldDragListenersRef.current = detach;
+    window.addEventListener('pointermove', handleMove, { passive: false });
+    window.addEventListener('pointerup', handleEnd);
+    window.addEventListener('pointercancel', handleEnd);
+  };
 
   return (
     <div className="min-h-screen flex flex-col pb-28">
@@ -437,39 +550,129 @@ export default function BodyLogView({
         >
           <div className="px-3.5 py-2.5 border-b border-stone-100 flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-stone-900">신체 · 식단 기록</span>
-            <span className="text-[11px] text-stone-400 tabular-nums">
-              {previousHints.latestDate
-                ? `직전 기록 ${formatShortDate(previousHints.latestDate)} 힌트`
-                : '자동 저장'}
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[11px] text-stone-400 tabular-nums">
+                {isOrderEditOpen
+                  ? '드래그로 순서 변경'
+                  : previousHints.latestDate
+                  ? `직전 기록 ${formatShortDate(previousHints.latestDate)} 힌트`
+                  : '자동 저장'}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    typeof document !== 'undefined' &&
+                    document.activeElement &&
+                    typeof document.activeElement.blur === 'function'
+                  ) {
+                    document.activeElement.blur();
+                  }
+                  setIsOrderEditOpen((prev) => !prev);
+                }}
+                aria-label={`항목 순서 편집 ${isOrderEditOpen ? '완료' : '열기'}`}
+                aria-expanded={isOrderEditOpen}
+                className={`p-1 rounded-lg transition-colors shrink-0 ${
+                  isOrderEditOpen
+                    ? 'bg-stone-900 text-white'
+                    : 'text-stone-400 active:bg-stone-200/60 active:text-stone-900'
+                }`}
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
-          <div className="p-3.5 grid grid-cols-2 gap-2.5">
-            {numericInputs.map((item) => (
-              <div key={item.key} className="space-y-1">
-                <label
-                  htmlFor={`body-input-${item.key}`}
-                  className="block text-[11px] font-bold text-stone-600 px-0.5"
+          <div
+            data-no-swipe-back={isOrderEditOpen ? 'true' : undefined}
+            className="p-3.5 grid grid-cols-2 gap-2.5"
+          >
+            {numericInputs.map((item) => {
+              const isBeingDragged = fieldDragState?.activeKey === item.key;
+              return (
+                <div
+                  key={item.key}
+                  ref={(el) => {
+                    fieldItemRefs.current[item.key] = el;
+                  }}
+                  onPointerDown={(e) => {
+                    if (isOrderEditOpen) startFieldDrag(e, item.key);
+                  }}
+                  onContextMenu={(e) => {
+                    if (isOrderEditOpen) e.preventDefault();
+                  }}
+                  style={isOrderEditOpen ? { touchAction: 'none' } : undefined}
+                  className={`space-y-1 rounded-xl transition-all ${
+                    isOrderEditOpen
+                      ? isBeingDragged
+                        ? 'relative z-20 scale-[1.03] ring-2 ring-stone-300 shadow-md bg-white p-1.5 -m-1.5 select-none cursor-grabbing'
+                        : 'select-none cursor-grab'
+                      : ''
+                  }`}
                 >
-                  {item.label}
-                </label>
-                <div className="flex items-center gap-1.5 bg-[#FAF9F6] border border-stone-200 rounded-xl px-3 py-2 focus-within:border-stone-900 transition-colors">
-                  <input
-                    id={`body-input-${item.key}`}
-                    type="text"
-                    inputMode={item.inputMode}
-                    autoComplete="off"
-                    value={form[item.key]}
-                    onChange={(e) => handleFieldChange(item.key, e.target.value, item.inputMode)}
-                    placeholder={item.placeholder}
-                    className="w-full min-w-0 bg-transparent text-right text-base font-bold text-stone-900 placeholder:text-stone-300 tabular-nums focus:outline-none"
-                  />
-                  <span className="text-[11px] font-semibold text-stone-400 shrink-0">
-                    {item.unit}
-                  </span>
+                  <div className="flex items-center px-0.5">
+                    <div
+                      className={`shrink-0 overflow-hidden transition-[width,margin,opacity,transform] duration-200 ease-out flex items-center ${
+                        isOrderEditOpen
+                          ? 'w-4 mr-1 opacity-100 translate-x-0'
+                          : 'w-0 mr-0 opacity-0 -translate-x-1.5 pointer-events-none'
+                      }`}
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        aria-hidden="true"
+                        className={`w-3.5 h-3.5 text-stone-400 transition-opacity ${
+                          isBeingDragged ? 'opacity-100 text-stone-900' : 'opacity-65'
+                        }`}
+                      >
+                        <line x1="5" y1="5" x2="19" y2="5" />
+                        <line x1="5" y1="12" x2="19" y2="12" />
+                        <line x1="5" y1="19" x2="19" y2="19" />
+                      </svg>
+                    </div>
+                    <label
+                      htmlFor={`body-input-${item.key}`}
+                      className={`block text-[11px] font-bold text-stone-600 truncate ${
+                        isOrderEditOpen ? 'pointer-events-none' : ''
+                      }`}
+                    >
+                      {item.label}
+                    </label>
+                  </div>
+                  <div
+                    className={`flex items-center gap-1.5 bg-[#FAF9F6] border rounded-xl px-3 py-2 transition-colors ${
+                      isOrderEditOpen
+                        ? isBeingDragged
+                          ? 'border-stone-900'
+                          : 'border-stone-300 border-dashed'
+                        : 'border-stone-200 focus-within:border-stone-900'
+                    }`}
+                  >
+                    <input
+                      id={`body-input-${item.key}`}
+                      type="text"
+                      inputMode={item.inputMode}
+                      autoComplete="off"
+                      readOnly={isOrderEditOpen}
+                      tabIndex={isOrderEditOpen ? -1 : 0}
+                      value={form[item.key]}
+                      onChange={(e) => handleFieldChange(item.key, e.target.value, item.inputMode)}
+                      placeholder={item.placeholder}
+                      className={`w-full min-w-0 bg-transparent text-right text-base font-bold text-stone-900 placeholder:text-stone-300 tabular-nums focus:outline-none ${
+                        isOrderEditOpen ? 'pointer-events-none select-none' : ''
+                      }`}
+                    />
+                    <span className="text-[11px] font-semibold text-stone-400 shrink-0">
+                      {item.unit}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
 
