@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Calendar, BarChart2, Settings, Repeat, ArrowLeft, Scale } from 'lucide-react';
+import { Calendar, BarChart2, Settings, Repeat, ArrowLeft, Scale, PersonStanding } from 'lucide-react';
 import {
   STORAGE_KEYS,
   PRESET_PART_COLORS,
@@ -45,6 +45,8 @@ import RoutineView from './views/RoutineView';
 import SavedRoutinesView from './views/SavedRoutinesView';
 import AnalysisView from './views/AnalysisView';
 import MonthlyMemoView from './views/MonthlyMemoView';
+import BodyAnalysisView from './views/BodyAnalysisView';
+import BodyMonthlyMemoView from './views/BodyMonthlyMemoView';
 import SettingsView from './views/SettingsView';
 
 // ============================================================================
@@ -146,8 +148,9 @@ export default function App() {
   const [activeCardioId, setActiveCardioId] = useState(null);
   const [activeCardioLogId, setActiveCardioLogId] = useState(null);
 
-  // 분석 탭 상태
-  const [analysisMode, setAnalysisMode] = useState('strength');
+  // 분석 탭 상태 (듀얼 모드: 'training' | 'body')
+  const [analysisMode, setAnalysisMode] = useState('training');
+  const [trainingAnalysisMode, setTrainingAnalysisMode] = useState('strength');
   const [analysisPart, setAnalysisPart] = useState(
     () => loadFromStorage(STORAGE_KEYS.bodyParts, INITIAL_BODY_PARTS)[0] || '가슴'
   );
@@ -162,6 +165,16 @@ export default function App() {
   const [analysisWorkoutView, setAnalysisWorkoutView] = useState(null);
   const [analysisCardioView, setAnalysisCardioView] = useState(null);
   const analysisMainScrollRef = useRef(0);
+
+  // 신체 분석 하위 상태
+  const [bodyAnalysisPeriod, setBodyAnalysisPeriod] = useState('week');
+  const [bodyAnalysisSubScreen, setBodyAnalysisSubScreen] = useState('main');
+  const [bodyAnalysisMemoMonth, setBodyAnalysisMemoMonth] = useState(() => {
+    const t = parseDateKey(todayKey);
+    return new Date(t.getFullYear(), t.getMonth(), 1);
+  });
+  const [bodyAnalysisLogView, setBodyAnalysisLogView] = useState(null);
+  const bodyAnalysisMainScrollRef = useRef(0);
 
   const [toast, setToast] = useState(null); // { message, onUndo? }
   const toastTimerRef = useRef(null);
@@ -414,6 +427,7 @@ export default function App() {
     setActiveCardioLogId(null);
     setAnalysisWorkoutView(null);
     setAnalysisCardioView(null);
+    setBodyAnalysisLogView(null);
     showToast('모든 운동·신체 기록을 초기화했습니다.');
   };
 
@@ -494,6 +508,7 @@ export default function App() {
     setActiveCardioLogId(null);
     setAnalysisWorkoutView(null);
     setAnalysisCardioView(null);
+    setBodyAnalysisLogView(null);
     setAnalysisPart(data.bodyParts[0] || '가슴');
     setAnalysisExerciseId('ALL');
     setAnalysisCardioId('ALL');
@@ -703,6 +718,33 @@ export default function App() {
     requestAnimationFrame(() => setTimeout(() => window.scrollTo({ top: prevScrollY }), 20));
   };
 
+  // 신체 분석 <-> 신체 기록/월별 메모 복귀 스크롤 유지
+  const handleOpenBodyHistoryRecord = (dateKey) => {
+    setBodyAnalysisLogView({
+      dateKey,
+      scrollY: typeof window !== 'undefined' ? window.scrollY : 0,
+    });
+    window.scrollTo({ top: 0 });
+  };
+
+  const handleBackFromBodyAnalysisLog = () => {
+    const prevScrollY = bodyAnalysisLogView?.scrollY ?? 0;
+    setBodyAnalysisLogView(null);
+    requestAnimationFrame(() => setTimeout(() => window.scrollTo({ top: prevScrollY }), 20));
+  };
+
+  const handleOpenBodyMonthlyMemos = () => {
+    bodyAnalysisMainScrollRef.current = typeof window !== 'undefined' ? window.scrollY : 0;
+    setBodyAnalysisSubScreen('monthlyMemos');
+    window.scrollTo({ top: 0 });
+  };
+
+  const handleBackFromBodyMonthlyMemos = () => {
+    setBodyAnalysisSubScreen('main');
+    const prevScrollY = bodyAnalysisMainScrollRef.current || 0;
+    requestAnimationFrame(() => setTimeout(() => window.scrollTo({ top: prevScrollY }), 20));
+  };
+
   const activeExercise = exercises.find((ex) => ex.id === activeExerciseId) || null;
   const activeCardioExercise = cardioExercises.find((ex) => ex.id === activeCardioId) || null;
   const activeAnalysisExercise = analysisWorkoutView
@@ -716,10 +758,11 @@ export default function App() {
     workoutSets.some((s) => s.date === selectedDate) ||
     cardioLogs.some((l) => l.date === selectedDate);
 
-  // 전역 뒤로가기 스와이프 & 편집 중 홈 더블탭 복귀용 ref
+  // 전역 뒤로가기 스와이프 & 탭 더블탭 복귀/전환용 ref
   const customBackActionRef = useRef(null);
   const activeSaveDraftRef = useRef(null);
   const lastHomeTapRef = useRef(0);
+  const lastAnalysisTapRef = useRef(0);
   const swipeBackRef = useRef(null);
   const [swipeBackOffset, setSwipeBackOffset] = useState(0);
 
@@ -767,6 +810,12 @@ export default function App() {
     }
 
     if (activeTab === 'analysis') {
+      if (analysisMode === 'body') {
+        if (bodyAnalysisSubScreen === 'monthlyMemos') {
+          return handleBackFromBodyMonthlyMemos;
+        }
+        return null;
+      }
       if (analysisSubScreen === 'monthlyMemos') {
         return handleBackFromMonthlyMemos;
       }
@@ -901,6 +950,7 @@ export default function App() {
     const now = Date.now();
     const isAlreadyHome = activeTab === 'home';
     const isDoubleTap = now - lastHomeTapRef.current <= 600;
+    lastAnalysisTapRef.current = 0;
 
     if (isAlreadyHome && homeScreen !== 'calendar') {
       if (isDoubleTap) {
@@ -921,6 +971,7 @@ export default function App() {
       setActiveTab('home');
       setAnalysisWorkoutView(null);
       setAnalysisCardioView(null);
+      setBodyAnalysisLogView(null);
       lastHomeTapRef.current = now;
       window.scrollTo({ top: 0 });
       return;
@@ -930,10 +981,69 @@ export default function App() {
     window.scrollTo({ top: 0 });
   };
 
+  const handleAnalysisTabClick = () => {
+    const now = Date.now();
+    const isAlreadyAnalysis = activeTab === 'analysis';
+    const isDoubleTap = now - lastAnalysisTapRef.current <= 600;
+    lastHomeTapRef.current = 0;
+
+    if (!isAlreadyAnalysis) {
+      activeSaveDraftRef.current?.();
+      blurActiveElement();
+      setActiveTab('analysis');
+      if (!bodyParts.includes(analysisPart) && bodyParts.length > 0) {
+        setAnalysisPart(bodyParts[0]);
+      }
+      lastAnalysisTapRef.current = now;
+      window.scrollTo({ top: 0 });
+      return;
+    }
+
+    const isInSubScreen =
+      analysisMode === 'training'
+        ? Boolean(analysisWorkoutView || analysisCardioView || analysisSubScreen !== 'main')
+        : Boolean(bodyAnalysisLogView || bodyAnalysisSubScreen !== 'main');
+
+    if (isInSubScreen) {
+      if (isDoubleTap) {
+        activeSaveDraftRef.current?.();
+        blurActiveElement();
+        if (analysisMode === 'training') {
+          setAnalysisWorkoutView(null);
+          setAnalysisCardioView(null);
+          setAnalysisSubScreen('main');
+        } else {
+          setBodyAnalysisLogView(null);
+          setBodyAnalysisSubScreen('main');
+        }
+        lastAnalysisTapRef.current = 0;
+        window.scrollTo({ top: 0 });
+      } else {
+        lastAnalysisTapRef.current = now;
+      }
+      return;
+    }
+
+    if (isDoubleTap) {
+      blurActiveElement();
+      setAnalysisMode((prev) => (prev === 'training' ? 'body' : 'training'));
+      lastAnalysisTapRef.current = 0;
+      window.scrollTo({ top: 0 });
+      return;
+    }
+
+    lastAnalysisTapRef.current = now;
+    window.scrollTo({ top: 0 });
+  };
+
   const handleOpenBodySettings = () => {
     lastHomeTapRef.current = 0;
+    lastAnalysisTapRef.current = 0;
     activeSaveDraftRef.current?.();
     blurActiveElement();
+    setAnalysisWorkoutView(null);
+    setAnalysisCardioView(null);
+    setBodyAnalysisLogView(null);
     setSettingsScreen('body');
     setActiveTab('settings');
     window.scrollTo({ top: 0 });
@@ -1171,7 +1281,59 @@ export default function App() {
               saveDraftRef={activeSaveDraftRef}
             />
           ) : activeTab === 'analysis' ? (
-            analysisWorkoutView && activeAnalysisExercise ? (
+            analysisMode === 'body' ? (
+              bodyAnalysisLogView ? (
+                <BodyLogView
+                  dateKey={bodyAnalysisLogView.dateKey}
+                  todayKey={todayKey}
+                  weekStartDay={weekStartDay}
+                  bodyLogs={bodyLogs}
+                  bodyPinnedMemo={bodyPinnedMemo}
+                  bodySettings={bodySettings}
+                  onChangeDate={(nextDate) =>
+                    setBodyAnalysisLogView((prev) =>
+                      prev ? { ...prev, dateKey: nextDate } : null
+                    )
+                  }
+                  onSaveBodyLog={handleSaveBodyLog}
+                  onSaveBodyPinnedMemo={handleSaveBodyPinnedMemo}
+                  onOpenBodySettings={handleOpenBodySettings}
+                  backLabel={
+                    bodyAnalysisSubScreen === 'monthlyMemos'
+                      ? '신체 월별 메모기록으로 돌아가기'
+                      : '신체 분석으로 돌아가기'
+                  }
+                  onBack={handleBackFromBodyAnalysisLog}
+                  backActionRef={customBackActionRef}
+                  saveDraftRef={activeSaveDraftRef}
+                />
+              ) : bodyAnalysisSubScreen === 'monthlyMemos' ? (
+                <BodyMonthlyMemoView
+                  bodyLogs={bodyLogs}
+                  bodySettings={bodySettings}
+                  currentMonth={bodyAnalysisMemoMonth}
+                  onChangeMonth={setBodyAnalysisMemoMonth}
+                  onBack={handleBackFromBodyMonthlyMemos}
+                  onOpenBodyMemoRecord={handleOpenBodyHistoryRecord}
+                />
+              ) : (
+                <BodyAnalysisView
+                  todayKey={todayKey}
+                  period={bodyAnalysisPeriod}
+                  onChangePeriod={setBodyAnalysisPeriod}
+                  bodyLogs={bodyLogs}
+                  bodySettings={bodySettings}
+                  isDark={isDark}
+                  onSwitchToTraining={() => {
+                    lastAnalysisTapRef.current = 0;
+                    setAnalysisMode('training');
+                    window.scrollTo({ top: 0 });
+                  }}
+                  onOpenBodyHistoryRecord={handleOpenBodyHistoryRecord}
+                  onOpenBodyMonthlyMemos={handleOpenBodyMonthlyMemos}
+                />
+              )
+            ) : analysisWorkoutView && activeAnalysisExercise ? (
               <WorkoutLogView
                 key={`analysis_s_${analysisWorkoutView.dateKey}_${analysisWorkoutView.exerciseId}`}
                 dateKey={analysisWorkoutView.dateKey}
@@ -1223,8 +1385,8 @@ export default function App() {
               />
             ) : analysisSubScreen === 'monthlyMemos' ? (
               <MonthlyMemoView
-                mode={analysisMode}
-                onChangeMode={setAnalysisMode}
+                mode={trainingAnalysisMode}
+                onChangeMode={setTrainingAnalysisMode}
                 bodyParts={bodyParts}
                 bodyPartColors={bodyPartColors}
                 equipmentColors={equipmentColors}
@@ -1252,8 +1414,8 @@ export default function App() {
             ) : (
               <AnalysisView
                 todayKey={todayKey}
-                mode={analysisMode}
-                onChangeMode={setAnalysisMode}
+                mode={trainingAnalysisMode}
+                onChangeMode={setTrainingAnalysisMode}
                 bodyParts={bodyParts}
                 bodyPartColors={bodyPartColors}
                 equipmentColors={equipmentColors}
@@ -1277,6 +1439,11 @@ export default function App() {
                 onOpenHistoryRecord={handleOpenHistoryRecord}
                 onOpenCardioHistoryRecord={handleOpenCardioHistoryRecord}
                 onOpenMonthlyMemos={handleOpenMonthlyMemos}
+                onSwitchToBodyAnalysis={() => {
+                  lastAnalysisTapRef.current = 0;
+                  setAnalysisMode('body');
+                  window.scrollTo({ top: 0 });
+                }}
               />
             )
           ) : (
@@ -1579,6 +1746,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   lastHomeTapRef.current = 0;
+                  lastAnalysisTapRef.current = 0;
                   activeSaveDraftRef.current?.();
                   blurActiveElement();
                   if (activeTab === 'routine') {
@@ -1588,6 +1756,7 @@ export default function App() {
                   }
                   setAnalysisWorkoutView(null);
                   setAnalysisCardioView(null);
+                  setBodyAnalysisLogView(null);
                   window.scrollTo({ top: 0 });
                 }}
                 className={`flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${
@@ -1611,12 +1780,14 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   lastHomeTapRef.current = 0;
+                  lastAnalysisTapRef.current = 0;
                   activeSaveDraftRef.current?.();
                   blurActiveElement();
                   setBodyTabDate(todayKey);
                   setActiveTab('body');
                   setAnalysisWorkoutView(null);
                   setAnalysisCardioView(null);
+                  setBodyAnalysisLogView(null);
                   window.scrollTo({ top: 0 });
                 }}
                 className={`flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${
@@ -1638,36 +1809,28 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => {
-                  lastHomeTapRef.current = 0;
-                  activeSaveDraftRef.current?.();
-                  blurActiveElement();
-                  if (activeTab === 'analysis') {
-                    setAnalysisWorkoutView(null);
-                    setAnalysisCardioView(null);
-                    setAnalysisSubScreen('main');
-                  } else {
-                    setActiveTab('analysis');
-                  }
-                  if (!bodyParts.includes(analysisPart) && bodyParts.length > 0) {
-                    setAnalysisPart(bodyParts[0]);
-                  }
-                  window.scrollTo({ top: 0 });
-                }}
+                onClick={handleAnalysisTabClick}
                 className={`flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${
                   activeTab === 'analysis' ? 'text-stone-900' : 'text-stone-400'
                 }`}
               >
-                <BarChart2
-                  className="w-[19px] h-[19px] shrink-0"
-                  strokeWidth={activeTab === 'analysis' ? 2.4 : 1.8}
-                />
+                {analysisMode === 'body' ? (
+                  <PersonStanding
+                    className="w-[19px] h-[19px] shrink-0"
+                    strokeWidth={activeTab === 'analysis' ? 2.4 : 1.8}
+                  />
+                ) : (
+                  <BarChart2
+                    className="w-[19px] h-[19px] shrink-0"
+                    strokeWidth={activeTab === 'analysis' ? 2.4 : 1.8}
+                  />
+                )}
                 <span
                   className={`text-[10px] leading-none whitespace-nowrap tracking-tight ${
                     activeTab === 'analysis' ? 'font-bold' : 'font-medium'
                   }`}
                 >
-                  운동분석
+                  {analysisMode === 'body' ? '신체분석' : '운동분석'}
                 </span>
               </button>
 
@@ -1675,6 +1838,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   lastHomeTapRef.current = 0;
+                  lastAnalysisTapRef.current = 0;
                   activeSaveDraftRef.current?.();
                   blurActiveElement();
                   if (activeTab === 'settings') {
@@ -1684,6 +1848,7 @@ export default function App() {
                   }
                   setAnalysisWorkoutView(null);
                   setAnalysisCardioView(null);
+                  setBodyAnalysisLogView(null);
                   window.scrollTo({ top: 0 });
                 }}
                 className={`flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${

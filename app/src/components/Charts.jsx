@@ -509,3 +509,492 @@ export function MiniLineChart({
     </div>
   );
 }
+
+export function MiniSignedBarChart({
+  data,
+  positiveColor = '#059669',
+  negativeColor = '#E11D48',
+  unit = 'kcal',
+  positiveLabel = '적자',
+  negativeLabel = '초과',
+  emptyText = '표시할 데이터가 없습니다.',
+  isDark = false,
+}) {
+  const [activeIndex, setActiveIndex] = useState(null);
+  const svgRef = useRef(null);
+
+  useEffect(() => {
+    setActiveIndex(null);
+  }, [data]);
+
+  if (!data || data.length === 0) {
+    return (
+      <div className="h-44 flex items-center justify-center text-xs text-stone-400">
+        {emptyText}
+      </div>
+    );
+  }
+
+  const count = data.length;
+  const isDense = count > 7;
+  const posFill = isDark ? '#34D399' : positiveColor;
+  const negFill = isDark ? '#FB7185' : negativeColor;
+  const gridStroke = isDark ? '#2E2A27' : '#E7E5E4';
+  const zeroStroke = isDark ? '#57534E' : '#A8A29E';
+  const yTickFill = isDark ? '#78716C' : '#A8A29E';
+  const selectedTextFill = isDark ? '#F5F5F4' : '#1C1917';
+  const mutedTextFill = isDark ? '#A8A29E' : '#78716C';
+
+  const maxPos = Math.max(...data.map((d) => Math.max(0, d.value)), 0);
+  const maxNeg = Math.max(...data.map((d) => Math.max(0, -d.value)), 0);
+
+  const svgW = 320;
+  const svgH = 162;
+  const padL = 8;
+  const padR = 8;
+  const padT = 24;
+  const padB = 26;
+  const chartW = svgW - padL - padR;
+  const chartH = svgH - padT - padB;
+  const slotW = chartW / count;
+
+  let barW;
+  if (count <= 7) {
+    barW = Math.min(34, slotW * 0.52);
+  } else if (count <= 16) {
+    barW = Math.max(4.5, slotW * 0.62);
+  } else if (count <= 45) {
+    barW = Math.max(2, slotW * 0.72);
+  } else {
+    barW = Math.max(1.2, slotW * 0.82);
+  }
+  const barRx = barW >= 5 ? Math.min(4, barW / 2) : barW >= 2.5 ? 1 : 0;
+
+  let zeroY;
+  let posSpanH;
+  let negSpanH;
+  if (maxPos > 0 && maxNeg > 0) {
+    const posRatio = clampNumber(maxPos / (maxPos + maxNeg), 0.25, 0.75);
+    posSpanH = chartH * posRatio;
+    negSpanH = chartH - posSpanH;
+    zeroY = padT + posSpanH;
+  } else if (maxPos > 0) {
+    posSpanH = chartH;
+    negSpanH = 0;
+    zeroY = padT + chartH;
+  } else if (maxNeg > 0) {
+    posSpanH = 0;
+    negSpanH = chartH;
+    zeroY = padT;
+  } else {
+    posSpanH = chartH / 2;
+    negSpanH = chartH / 2;
+    zeroY = padT + chartH / 2;
+  }
+
+  const safeActiveIndex = activeIndex !== null && activeIndex < count ? activeIndex : count - 1;
+  const activeItem = data[safeActiveIndex];
+  const useYearMonth = shouldUseYearMonthTicks(data);
+  const tickIndices = getChartTickIndices(count, 5);
+
+  const handleSvgTap = (e) => {
+    const svgEl = svgRef.current;
+    if (!svgEl) return;
+    const rect = svgEl.getBoundingClientRect();
+    if (!rect.width) return;
+    const relX = ((e.clientX - rect.left) / rect.width) * svgW;
+    const rawIdx = Math.floor((relX - padL) / slotW);
+    setActiveIndex(clampNumber(rawIdx, 0, count - 1));
+  };
+
+  const activeColor =
+    activeItem.value > 0 ? posFill : activeItem.value < 0 ? negFill : mutedTextFill;
+  const activeTag =
+    activeItem.value > 0 ? positiveLabel : activeItem.value < 0 ? negativeLabel : '균형';
+  const selectedCenterX = padL + slotW * safeActiveIndex + slotW / 2;
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between px-1 text-[11px] tabular-nums gap-2">
+        <span className="text-stone-500 truncate">
+          선택 날짜: <strong className="text-stone-800">{formatKoreanDate(activeItem.date)}</strong>
+        </span>
+        <span className="font-bold shrink-0" style={{ color: activeColor }}>
+          {activeItem.value > 0 ? '+' : ''}
+          {formatNumber(activeItem.value, activeItem.decimals ?? 0)}
+          {unit} ({activeTag})
+        </span>
+      </div>
+
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${svgW} ${svgH}`}
+        onClick={handleSvgTap}
+        className="w-full h-40 overflow-visible cursor-pointer select-none"
+        role="img"
+        aria-label="칼로리 적자 막대 그래프"
+      >
+        {maxPos > 0 && (
+          <>
+            <line
+              x1={padL}
+              y1={padT}
+              x2={svgW - padR}
+              y2={padT}
+              stroke={gridStroke}
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+            <text x={padL} y={padT - 4} textAnchor="start" fontSize="8.5" fill={yTickFill}>
+              +{formatNumber(maxPos)}
+            </text>
+          </>
+        )}
+
+        {maxNeg > 0 && (
+          <>
+            <line
+              x1={padL}
+              y1={padT + chartH}
+              x2={svgW - padR}
+              y2={padT + chartH}
+              stroke={gridStroke}
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+            <text
+              x={padL}
+              y={padT + chartH - 3}
+              textAnchor="start"
+              fontSize="8.5"
+              fill={yTickFill}
+            >
+              -{formatNumber(maxNeg)}
+            </text>
+          </>
+        )}
+
+        <line
+          x1={padL}
+          y1={zeroY}
+          x2={svgW - padR}
+          y2={zeroY}
+          stroke={zeroStroke}
+          strokeWidth="1"
+        />
+
+        {isDense && (
+          <line
+            x1={selectedCenterX}
+            y1={padT}
+            x2={selectedCenterX}
+            y2={padT + chartH}
+            stroke={activeColor}
+            strokeOpacity="0.35"
+            strokeWidth="1"
+            strokeDasharray="2 2"
+          />
+        )}
+
+        {data.map((item, idx) => {
+          const cx = padL + slotW * idx + slotW / 2;
+          const x = cx - barW / 2;
+          const isSelected = safeActiveIndex === idx;
+          const isPos = item.value > 0;
+          const isNeg = item.value < 0;
+          const h = isPos
+            ? Math.max(3, (item.value / Math.max(1, maxPos)) * posSpanH)
+            : isNeg
+            ? Math.max(3, (-item.value / Math.max(1, maxNeg)) * negSpanH)
+            : 2;
+          const y = isPos ? zeroY - h : isNeg ? zeroY : zeroY - 1;
+          const fill = isPos ? posFill : isNeg ? negFill : yTickFill;
+
+          return (
+            <g key={item.date}>
+              <rect
+                x={x}
+                y={y}
+                width={barW}
+                height={h}
+                rx={barRx}
+                fill={fill}
+                fillOpacity={isSelected ? 1 : count > 20 ? 0.52 : 0.45}
+                className="transition-all duration-150"
+              />
+              {!isDense && item.value !== 0 && (
+                <text
+                  x={cx}
+                  y={isPos ? Math.max(12, y - 4) : Math.min(padT + chartH + 10, y + h + 10)}
+                  textAnchor="middle"
+                  fontSize="9"
+                  fontWeight={isSelected ? '700' : '500'}
+                  fill={isSelected ? selectedTextFill : mutedTextFill}
+                >
+                  {isPos ? '+' : ''}
+                  {formatNumber(item.value, item.decimals ?? 0)}
+                </text>
+              )}
+            </g>
+          );
+        })}
+
+        {tickIndices.map((idx) => {
+          const item = data[idx];
+          const cx = padL + slotW * idx + slotW / 2;
+          const isSelected = safeActiveIndex === idx;
+          let anchor = 'middle';
+          let tx = cx;
+          if (isDense) {
+            if (idx === 0) {
+              anchor = 'start';
+              tx = padL;
+            } else if (idx === count - 1) {
+              anchor = 'end';
+              tx = svgW - padR;
+            }
+          }
+          return (
+            <text
+              key={`tick_${item.date}_${idx}`}
+              x={tx}
+              y={svgH - 6}
+              textAnchor={anchor}
+              fontSize="9.5"
+              fontWeight={isSelected ? '700' : '500'}
+              fill={isSelected ? selectedTextFill : mutedTextFill}
+            >
+              {formatChartTickDate(item.date, useYearMonth)}
+            </text>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+export function MiniDualBarChart({
+  data,
+  primaryColor = '#D97706',
+  secondaryColor = '#0D9488',
+  primaryLabel = '섭취',
+  secondaryLabel = '활동',
+  unit = 'kcal',
+  emptyText = '표시할 데이터가 없습니다.',
+  isDark = false,
+}) {
+  const [activeIndex, setActiveIndex] = useState(null);
+  const svgRef = useRef(null);
+
+  useEffect(() => {
+    setActiveIndex(null);
+  }, [data]);
+
+  if (!data || data.length === 0) {
+    return (
+      <div className="h-44 flex items-center justify-center text-xs text-stone-400">
+        {emptyText}
+      </div>
+    );
+  }
+
+  const count = data.length;
+  const isDense = count > 7;
+  const maxVal = Math.max(
+    ...data.flatMap((d) => [Number(d.primary) || 0, Number(d.secondary) || 0]),
+    1
+  );
+  const midVal = Math.round(maxVal / 2);
+
+  const pColor = isDark ? '#FBBF24' : primaryColor;
+  const sColor = isDark ? '#2DD4BF' : secondaryColor;
+  const gridStroke = isDark ? '#2E2A27' : '#E7E5E4';
+  const yTickFill = isDark ? '#78716C' : '#A8A29E';
+  const selectedTextFill = isDark ? '#F5F5F4' : '#1C1917';
+  const mutedTextFill = isDark ? '#A8A29E' : '#78716C';
+
+  const svgW = 320;
+  const svgH = 158;
+  const padL = 8;
+  const padR = 8;
+  const padT = 22;
+  const padB = 26;
+  const chartW = svgW - padL - padR;
+  const chartH = svgH - padT - padB;
+  const slotW = chartW / count;
+
+  let singleBarW;
+  let pairGap;
+  if (count <= 7) {
+    singleBarW = Math.min(15, slotW * 0.28);
+    pairGap = 2.5;
+  } else if (count <= 16) {
+    singleBarW = Math.max(2.5, slotW * 0.32);
+    pairGap = 1.5;
+  } else {
+    singleBarW = Math.max(1.2, slotW * 0.36);
+    pairGap = 0.8;
+  }
+  const barRx = singleBarW >= 4 ? 2.5 : singleBarW >= 2 ? 1 : 0;
+
+  const safeActiveIndex = activeIndex !== null && activeIndex < count ? activeIndex : count - 1;
+  const activeItem = data[safeActiveIndex];
+  const useYearMonth = shouldUseYearMonthTicks(data);
+  const tickIndices = getChartTickIndices(count, 5);
+  const selectedCenterX = padL + slotW * safeActiveIndex + slotW / 2;
+
+  const handleSvgTap = (e) => {
+    const svgEl = svgRef.current;
+    if (!svgEl) return;
+    const rect = svgEl.getBoundingClientRect();
+    if (!rect.width) return;
+    const relX = ((e.clientX - rect.left) / rect.width) * svgW;
+    const rawIdx = Math.floor((relX - padL) / slotW);
+    setActiveIndex(clampNumber(rawIdx, 0, count - 1));
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between px-1 text-[11px] tabular-nums gap-2 flex-wrap">
+        <span className="text-stone-500">
+          선택: <strong className="text-stone-800">{formatKoreanDate(activeItem.date)}</strong>
+        </span>
+        <div className="flex items-center gap-2.5">
+          <span className="inline-flex items-center gap-1 font-bold" style={{ color: pColor }}>
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: pColor }} />
+            {primaryLabel}{' '}
+            {activeItem.primary !== null ? `${formatNumber(activeItem.primary)}${unit}` : '-'}
+          </span>
+          <span className="inline-flex items-center gap-1 font-bold" style={{ color: sColor }}>
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: sColor }} />
+            {secondaryLabel}{' '}
+            {activeItem.secondary !== null ? `${formatNumber(activeItem.secondary)}${unit}` : '-'}
+          </span>
+        </div>
+      </div>
+
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${svgW} ${svgH}`}
+        onClick={handleSvgTap}
+        className="w-full h-40 overflow-visible cursor-pointer select-none"
+        role="img"
+        aria-label="섭취 및 활동 칼로리 비교 막대 그래프"
+      >
+        {[0, 0.5, 1].map((ratio) => {
+          const y = padT + chartH * (1 - ratio);
+          return (
+            <line
+              key={ratio}
+              x1={padL}
+              y1={y}
+              x2={svgW - padR}
+              y2={y}
+              stroke={gridStroke}
+              strokeWidth="1"
+              strokeDasharray={ratio === 0 ? undefined : '3 3'}
+            />
+          );
+        })}
+
+        <text x={padL} y={padT - 4} textAnchor="start" fontSize="8.5" fill={yTickFill}>
+          {formatNumber(maxVal)}
+        </text>
+        <text
+          x={padL}
+          y={padT + chartH * 0.5 - 3}
+          textAnchor="start"
+          fontSize="8.5"
+          fill={yTickFill}
+        >
+          {formatNumber(midVal)}
+        </text>
+
+        {isDense && (
+          <line
+            x1={selectedCenterX}
+            y1={padT}
+            x2={selectedCenterX}
+            y2={padT + chartH}
+            stroke={pColor}
+            strokeOpacity="0.3"
+            strokeWidth="1"
+            strokeDasharray="2 2"
+          />
+        )}
+
+        {data.map((item, idx) => {
+          const cx = padL + slotW * idx + slotW / 2;
+          const totalPairW = singleBarW * 2 + pairGap;
+          const x1 = cx - totalPairW / 2;
+          const x2 = x1 + singleBarW + pairGap;
+          const pVal = Number(item.primary) || 0;
+          const sVal = Number(item.secondary) || 0;
+          const h1 = pVal > 0 ? Math.max(3, (pVal / maxVal) * chartH) : 0;
+          const h2 = sVal > 0 ? Math.max(3, (sVal / maxVal) * chartH) : 0;
+          const isSelected = safeActiveIndex === idx;
+          const opacity = isSelected ? 1 : count > 20 ? 0.5 : 0.42;
+
+          return (
+            <g key={item.date}>
+              {h1 > 0 && (
+                <rect
+                  x={x1}
+                  y={padT + chartH - h1}
+                  width={singleBarW}
+                  height={h1}
+                  rx={barRx}
+                  fill={pColor}
+                  fillOpacity={opacity}
+                  className="transition-all duration-150"
+                />
+              )}
+              {h2 > 0 && (
+                <rect
+                  x={x2}
+                  y={padT + chartH - h2}
+                  width={singleBarW}
+                  height={h2}
+                  rx={barRx}
+                  fill={sColor}
+                  fillOpacity={opacity}
+                  className="transition-all duration-150"
+                />
+              )}
+            </g>
+          );
+        })}
+
+        {tickIndices.map((idx) => {
+          const item = data[idx];
+          const cx = padL + slotW * idx + slotW / 2;
+          const isSelected = safeActiveIndex === idx;
+          let anchor = 'middle';
+          let tx = cx;
+          if (isDense) {
+            if (idx === 0) {
+              anchor = 'start';
+              tx = padL;
+            } else if (idx === count - 1) {
+              anchor = 'end';
+              tx = svgW - padR;
+            }
+          }
+          return (
+            <text
+              key={`tick_${item.date}_${idx}`}
+              x={tx}
+              y={svgH - 8}
+              textAnchor={anchor}
+              fontSize="9.5"
+              fontWeight={isSelected ? '700' : '500'}
+              fill={isSelected ? selectedTextFill : mutedTextFill}
+            >
+              {formatChartTickDate(item.date, useYearMonth)}
+            </text>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}

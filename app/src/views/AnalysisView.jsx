@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, PersonStanding } from 'lucide-react';
 import { ANALYSIS_PERIOD_OPTIONS } from '../constants/tokens';
 import {
   shiftDateKey,
@@ -50,6 +50,7 @@ export default function AnalysisView({
   onOpenHistoryRecord,
   onOpenCardioHistoryRecord,
   onOpenMonthlyMemos,
+  onSwitchToBodyAnalysis,
 }) {
   const safePart = bodyParts.includes(selectedPart) ? selectedPart : bodyParts[0] || '';
   const partHex = getBodyPartHexColor(safePart, bodyPartColors);
@@ -274,9 +275,23 @@ export default function AnalysisView({
 
   return (
     <div className="min-h-screen flex flex-col pb-28">
-      <header className="px-4 pt-5 pb-3">
-        <p className="text-[11px] font-medium text-stone-400 tracking-wide">ANALYSIS</p>
-        <h1 className="text-xl font-bold text-stone-900 tracking-tight">트레이닝 분석</h1>
+      <header className="px-4 pt-5 pb-3 flex items-end justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium text-stone-400 tracking-wide">ANALYSIS</p>
+          <h1 className="text-xl font-bold text-stone-900 tracking-tight">트레이닝 분석</h1>
+        </div>
+
+        {onSwitchToBodyAnalysis && (
+          <button
+            type="button"
+            onClick={onSwitchToBodyAnalysis}
+            aria-label="신체 분석으로 전환"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-stone-200 shadow-sm text-xs font-bold text-stone-700 active:bg-stone-100 transition-colors shrink-0"
+          >
+            <PersonStanding className="w-4 h-4 text-stone-700" />
+            <span>신체분석</span>
+          </button>
+        )}
       </header>
 
       <div className="px-4 pb-3">

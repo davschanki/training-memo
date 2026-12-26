@@ -80,6 +80,7 @@ export default function BodyLogView({
   onSaveBodyLog,
   onSaveBodyPinnedMemo,
   onOpenBodySettings,
+  backLabel = '뒤로 가기',
   onBack = null,
   backActionRef = null,
   saveDraftRef = null,
@@ -344,7 +345,7 @@ export default function BodyLogView({
           <button
             type="button"
             onClick={handleBack}
-            aria-label="홈으로 돌아가기"
+            aria-label={backLabel}
             className="p-2 -ml-1 rounded-xl text-stone-600 active:bg-stone-200/60 shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
