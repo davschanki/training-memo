@@ -8,7 +8,6 @@ import {
   formatNumber,
   getBodyPartHexColor,
   getEquipmentStyle,
-  getCardioStyle,
 } from '../utils/workoutUtils';
 import { EquipmentBadge, ConfirmModal } from '../components/CommonComponents';
 
@@ -230,7 +229,6 @@ export default function DateDetailView({
 }) {
   const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
   const [openCardId, setOpenCardId] = useState(null);
-  const cardioStyle = getCardioStyle(cardioColor, isDark);
 
   useEffect(() => {
     setOpenCardId(null);
@@ -500,25 +498,9 @@ export default function DateDetailView({
                           onClick={() => onOpenCardioLog(exercise.id, log.id)}
                           className="w-full text-left px-3.5 py-2.5 border-b border-stone-100 flex items-center justify-between gap-2 active:bg-stone-50 transition-colors"
                         >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <h3 className="text-base font-bold text-stone-900 truncate leading-snug">
-                              {exercise.name}
-                            </h3>
-                            <span
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] rounded-md border font-semibold shrink-0"
-                              style={{
-                                backgroundColor: cardioStyle.badgeBg,
-                                color: cardioStyle.badgeText,
-                                borderColor: cardioStyle.badgeBorder,
-                              }}
-                            >
-                              <span
-                                className="w-1.5 h-1.5 rounded-full shrink-0"
-                                style={{ backgroundColor: cardioStyle.dotHex }}
-                              />
-                              <span>유산소</span>
-                            </span>
-                          </div>
+                          <h3 className="text-base font-bold text-stone-900 truncate leading-snug min-w-0">
+                            {exercise.name}
+                          </h3>
                           <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
                         </button>
 

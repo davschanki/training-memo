@@ -441,11 +441,6 @@ export default function HomeCalendarView({
                 </span>
               )}
             </span>
-            {todaySummary.hasAny && (
-              <span className="text-xs font-semibold text-stone-500 px-2 py-0.5 rounded-lg shrink-0">
-                보기
-              </span>
-            )}
           </button>
 
           {!todaySummary.hasAny ? (
