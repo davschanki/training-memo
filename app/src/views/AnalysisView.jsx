@@ -1,0 +1,994 @@
+import React, { useMemo } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { ANALYSIS_PERIOD_OPTIONS } from '../constants/tokens';
+import {
+  shiftDateKey,
+  formatKoreanDate,
+  formatDuration,
+  calculate1RM,
+  isSetRecorded,
+  isCardioLogRecorded,
+  formatNumber,
+  getBodyPartHexColor,
+  getEquipmentStyle,
+  getCardioStyle,
+  formatWeightDisplay,
+  formatCardioMetricsList,
+} from '../utils/workoutUtils';
+import {
+  HorizontalSwipeRow,
+  WorkoutModeToggle,
+  EquipmentBadge,
+} from '../components/CommonComponents';
+import { MiniBarChart, MiniLineChart } from '../components/Charts';
+
+// ============================================================================
+// 8. 분석 탭 (AnalysisView - 근력 / 유산소 토글)
+// ============================================================================
+
+export default function AnalysisView({
+  todayKey,
+  mode,
+  onChangeMode,
+  bodyParts,
+  bodyPartColors,
+  equipmentColors,
+  cardioColor,
+  isDark = false,
+  exercises,
+  cardioExercises,
+  workoutSets,
+  cardioLogs,
+  selectedPart,
+  selectedExerciseId,
+  selectedCardioId,
+  period,
+  onChangePart,
+  onChangeExerciseId,
+  onChangeCardioId,
+  onChangePeriod,
+  onOpenHistoryRecord,
+  onOpenCardioHistoryRecord,
+  onOpenMonthlyMemos,
+}) {
+  const safePart = bodyParts.includes(selectedPart) ? selectedPart : bodyParts[0] || '';
+  const partHex = getBodyPartHexColor(safePart, bodyPartColors);
+  const cardioStyle = getCardioStyle(cardioColor, isDark);
+
+  const partExercises = useMemo(
+    () => exercises.filter((ex) => ex.bodyPart === safePart),
+    [exercises, safePart]
+  );
+
+  const safeExerciseId =
+    selectedExerciseId === 'ALL' || partExercises.some((e) => e.id === selectedExerciseId)
+      ? selectedExerciseId
+      : 'ALL';
+
+  const activeExercise =
+    safeExerciseId === 'ALL' ? null : partExercises.find((e) => e.id === safeExerciseId) || null;
+  const activeEqStyle = activeExercise
+    ? getEquipmentStyle(activeExercise.equipment, equipmentColors, isDark)
+    : null;
+
+  const safeCardioId =
+    selectedCardioId === 'ALL' || cardioExercises.some((e) => e.id === selectedCardioId)
+      ? selectedCardioId
+      : 'ALL';
+  const activeCardioExercise =
+    safeCardioId === 'ALL' ? null : cardioExercises.find((e) => e.id === safeCardioId) || null;
+
+  const cutoffDateKey = useMemo(() => {
+    if (period === 'week') return shiftDateKey(todayKey, -6);
+    if (period === 'month') return shiftDateKey(todayKey, -29);
+    return null;
+  }, [period, todayKey]);
+
+  const periodLabel =
+    period === 'week' ? '최근 일주일' : period === 'month' ? '최근 한달' : '전체 기간';
+
+  // 근력 분석 데이터 (공란 루틴 세트 제외)
+  const strengthData = useMemo(() => {
+    const targetIds = activeExercise
+      ? new Set([activeExercise.id])
+      : new Set(partExercises.map((e) => e.id));
+    const exerciseMap = {};
+    partExercises.forEach((ex) => {
+      exerciseMap[ex.id] = ex;
+    });
+
+    const filteredSets = workoutSets.filter(
+      (s) => targetIds.has(s.exerciseId) && isSetRecorded(s)
+    );
+    const dateMap = {};
+
+    for (const s of filteredSets) {
+      const ex = exerciseMap[s.exerciseId];
+      if (!ex) continue;
+      const w = Number(s.weight) || 0;
+      const r = Number(s.reps) || 0;
+      const vol = w * r;
+      const rm = calculate1RM(w, r);
+
+      if (!dateMap[s.date]) {
+        dateMap[s.date] = {
+          date: s.date,
+          volume: 0,
+          setCount: 0,
+          max1RM: null,
+          maxWeight: 0,
+          maxReps: 0,
+          exerciseGroups: {},
+        };
+      }
+      const bucket = dateMap[s.date];
+      bucket.volume += vol;
+      bucket.setCount += 1;
+      if (w > bucket.maxWeight) bucket.maxWeight = w;
+      if (r > bucket.maxReps) bucket.maxReps = r;
+      if (rm !== null && (bucket.max1RM === null || rm > bucket.max1RM)) {
+        bucket.max1RM = rm;
+      }
+
+      if (!bucket.exerciseGroups[ex.id]) {
+        bucket.exerciseGroups[ex.id] = { exercise: ex, sets: [], volume: 0 };
+      }
+      bucket.exerciseGroups[ex.id].sets.push(s);
+      bucket.exerciseGroups[ex.id].volume += vol;
+    }
+
+    const allSortedAsc = Object.values(dateMap).sort((a, b) => a.date.localeCompare(b.date));
+    allSortedAsc.forEach((b) =>
+      Object.values(b.exerciseGroups).forEach((g) => g.sets.sort((a, c) => a.setOrder - c.setOrder))
+    );
+
+    const rawPeriodAsc = cutoffDateKey
+      ? allSortedAsc.filter((b) => b.date >= cutoffDateKey)
+      : allSortedAsc;
+    const periodSortedAsc = period === 'week' ? rawPeriodAsc.slice(-7) : rawPeriodAsc;
+
+    let periodTotalVolume = 0;
+    let periodTotalSets = 0;
+    let periodMaxWeight = 0;
+    let periodMax1RM = 0;
+
+    for (const b of periodSortedAsc) {
+      periodTotalVolume += b.volume;
+      periodTotalSets += b.setCount;
+      if (b.maxWeight > periodMaxWeight) periodMaxWeight = b.maxWeight;
+      if (b.max1RM !== null && b.max1RM > periodMax1RM) periodMax1RM = b.max1RM;
+    }
+
+    const overallMaxWeight = allSortedAsc.reduce((m, b) => Math.max(m, b.maxWeight), 0);
+    const allSortedDesc = [...allSortedAsc].reverse();
+
+    return {
+      periodSortedAsc,
+      recentHistory: allSortedDesc.slice(0, 3),
+      periodTotalSets,
+      periodSessions: periodSortedAsc.length,
+      periodTotalVolume,
+      periodMaxWeight,
+      periodMax1RM,
+      isBodyweightOnly: activeExercise?.equipment === 'bodyweight' && overallMaxWeight === 0,
+    };
+  }, [workoutSets, partExercises, activeExercise, cutoffDateKey, period]);
+
+  // 유산소 분석 데이터
+  const cardioData = useMemo(() => {
+    const targetIds = activeCardioExercise
+      ? new Set([activeCardioExercise.id])
+      : new Set(cardioExercises.map((e) => e.id));
+    const cMap = {};
+    cardioExercises.forEach((e) => {
+      cMap[e.id] = e;
+    });
+
+    const filteredLogs = cardioLogs.filter(
+      (l) => targetIds.has(l.exerciseId) && isCardioLogRecorded(l)
+    );
+    const dateMap = {};
+
+    for (const l of filteredLogs) {
+      const ex = cMap[l.exerciseId];
+      if (!ex) continue;
+      if (!dateMap[l.date]) {
+        dateMap[l.date] = {
+          date: l.date,
+          duration: 0,
+          distance: 0,
+          hasDistance: false,
+          calories: 0,
+          hasCalories: false,
+          hrSum: 0,
+          hrCount: 0,
+          logs: [],
+        };
+      }
+      const b = dateMap[l.date];
+      if (l.durationMinutes !== null && Number(l.durationMinutes) > 0) {
+        b.duration += Number(l.durationMinutes);
+      }
+      if (l.distanceKm !== null && Number(l.distanceKm) > 0) {
+        b.distance += Number(l.distanceKm);
+        b.hasDistance = true;
+      }
+      if (l.calories !== null && Number(l.calories) > 0) {
+        b.calories += Number(l.calories);
+        b.hasCalories = true;
+      }
+      if (l.avgHr !== null && Number(l.avgHr) > 0) {
+        b.hrSum += Number(l.avgHr);
+        b.hrCount += 1;
+      }
+      b.logs.push({ log: l, exercise: ex });
+    }
+
+    const allSortedAsc = Object.values(dateMap).sort((a, b) => a.date.localeCompare(b.date));
+    const rawPeriodAsc = cutoffDateKey
+      ? allSortedAsc.filter((b) => b.date >= cutoffDateKey)
+      : allSortedAsc;
+    const periodSortedAsc = period === 'week' ? rawPeriodAsc.slice(-7) : rawPeriodAsc;
+
+    let totalDuration = 0;
+    let totalDistance = 0;
+    let totalCalories = 0;
+    let hrSum = 0;
+    let hrCount = 0;
+
+    for (const b of periodSortedAsc) {
+      totalDuration += b.duration;
+      if (b.hasDistance) totalDistance += b.distance;
+      if (b.hasCalories) totalCalories += b.calories;
+      hrSum += b.hrSum;
+      hrCount += b.hrCount;
+    }
+
+    const durationSeries = periodSortedAsc
+      .filter((b) => b.duration > 0)
+      .map((b) => ({ date: b.date, value: b.duration, decimals: 0 }));
+    const distanceSeries = periodSortedAsc
+      .filter((b) => b.hasDistance)
+      .map((b) => ({ date: b.date, value: b.distance, decimals: 1 }));
+    const caloriesSeries = periodSortedAsc
+      .filter((b) => b.hasCalories)
+      .map((b) => ({ date: b.date, value: b.calories, decimals: 0 }));
+    const avgHrSeries = periodSortedAsc
+      .filter((b) => b.hrCount > 0)
+      .map((b) => ({ date: b.date, value: Math.round(b.hrSum / b.hrCount), decimals: 0 }));
+
+    return {
+      periodSortedAsc,
+      recentHistory: [...allSortedAsc].reverse().slice(0, 3),
+      sessions: periodSortedAsc.length,
+      totalDuration,
+      totalDistance,
+      totalCalories,
+      avgHr: hrCount > 0 ? Math.round(hrSum / hrCount) : null,
+      durationSeries,
+      distanceSeries,
+      caloriesSeries,
+      avgHrSeries,
+    };
+  }, [cardioLogs, cardioExercises, activeCardioExercise, cutoffDateKey, period]);
+
+  return (
+    <div className="min-h-screen flex flex-col pb-28">
+      <header className="px-4 pt-5 pb-3">
+        <p className="text-[11px] font-medium text-stone-400 tracking-wide">ANALYSIS</p>
+        <h1 className="text-xl font-bold text-stone-900 tracking-tight">트레이닝 분석</h1>
+      </header>
+
+      <div className="px-4 pb-3">
+        <WorkoutModeToggle mode={mode} onChange={onChangeMode} />
+      </div>
+
+      {mode === 'strength' ? (
+        <>
+          <div className="px-3">
+            <HorizontalSwipeRow innerClassName="gap-1">
+              {bodyParts.map((part) => {
+                const isSelected = part === safePart;
+                return (
+                  <button
+                    key={part}
+                    type="button"
+                    onClick={() => onChangePart(part)}
+                    className={`px-4 py-2 text-xs rounded-t-xl border border-b-0 shrink-0 transition-colors ${
+                      isSelected
+                        ? 'bg-white border-stone-200 text-stone-900 font-bold relative z-10'
+                        : 'bg-[#F0EFEA] border-stone-200/70 text-stone-500 font-medium'
+                    }`}
+                  >
+                    {part}
+                  </button>
+                );
+              })}
+            </HorizontalSwipeRow>
+          </div>
+
+          <div className="mx-3 -mt-px bg-white border border-stone-200 rounded-b-2xl rounded-tr-2xl shadow-sm overflow-hidden">
+            <div className="px-3 py-2.5 border-b border-stone-100 bg-[#FAF9F6]/60">
+              <HorizontalSwipeRow innerClassName="gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onChangeExerciseId('ALL')}
+                  className={`inline-flex items-center px-3 py-1.5 rounded-lg text-xs shrink-0 border transition-colors bg-white ${
+                    safeExerciseId === 'ALL'
+                      ? 'font-bold text-stone-900'
+                      : 'border-stone-200 text-stone-500 font-medium'
+                  }`}
+                  style={safeExerciseId === 'ALL' ? { borderColor: partHex } : undefined}
+                >
+                  <span>전체</span>
+                </button>
+
+                {partExercises.map((ex) => {
+                  const isSelected = safeExerciseId === ex.id;
+                  const eqStyle = getEquipmentStyle(ex.equipment, equipmentColors, isDark);
+                  return (
+                    <button
+                      key={ex.id}
+                      type="button"
+                      onClick={() => onChangeExerciseId(ex.id)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs shrink-0 border transition-colors bg-white ${
+                        isSelected
+                          ? 'font-bold text-stone-900'
+                          : 'border-stone-200 text-stone-600 font-medium'
+                      }`}
+                      style={isSelected ? { borderColor: partHex } : undefined}
+                    >
+                      <span>{ex.name}</span>
+                      <EquipmentBadge equipment={ex.equipment} colorStyle={eqStyle} compact />
+                    </button>
+                  );
+                })}
+              </HorizontalSwipeRow>
+            </div>
+
+            <div className="px-4 pt-4 pb-2 flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0 pt-0.5">
+                {activeExercise ? (
+                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                    <h2 className="text-base font-bold text-stone-900 leading-snug">
+                      {activeExercise.name}
+                    </h2>
+                    <EquipmentBadge
+                      equipment={activeExercise.equipment}
+                      machineBrand={activeExercise.machineBrand}
+                      colorStyle={activeEqStyle}
+                      compact
+                    />
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: partHex }}
+                    />
+                    <h2 className="text-base font-bold text-stone-900 leading-snug">
+                      {safePart} 전체
+                    </h2>
+                    <span className="text-xs font-medium text-stone-400">
+                      {partExercises.length}종목 합산
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="inline-flex items-center p-0.5 rounded-lg bg-[#F0EFEA] border border-stone-200/80 shrink-0">
+                {ANALYSIS_PERIOD_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => onChangePeriod(opt.key)}
+                    className={`px-2 py-1 rounded-md text-[11px] transition-colors ${
+                      period === opt.key
+                        ? 'bg-white text-stone-900 font-bold shadow-sm'
+                        : 'text-stone-500 font-medium'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="px-4 py-2 grid grid-cols-3 gap-2 tabular-nums">
+              {safeExerciseId === 'ALL' ? (
+                <>
+                  <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                    <p className="text-[10px] font-medium text-stone-400">세션</p>
+                    <p className="text-sm font-bold text-stone-900 mt-0.5">
+                      {strengthData.periodSessions}회
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                    <p className="text-[10px] font-medium text-stone-400">총 부하량</p>
+                    <p className="text-sm font-bold text-stone-900 mt-0.5">
+                      {formatNumber(strengthData.periodTotalVolume)}
+                      <span className="text-[10px] font-normal text-stone-400 ml-0.5">kg</span>
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                    <p className="text-[10px] font-medium text-stone-400">총 세트 수</p>
+                    <p className="text-sm font-bold text-stone-900 mt-0.5">
+                      {strengthData.periodTotalSets}세트
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                    <p className="text-[10px] font-medium text-stone-400">최고 중량</p>
+                    <p className="text-sm font-bold text-stone-900 mt-0.5">
+                      {strengthData.isBodyweightOnly
+                        ? '맨몸'
+                        : strengthData.periodMaxWeight > 0
+                        ? `${formatNumber(strengthData.periodMaxWeight, strengthData.periodMaxWeight % 1 ? 1 : 0)}kg`
+                        : '-'}
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                    <p className="text-[10px] font-medium text-stone-400">추정 1RM</p>
+                    <p className="text-sm font-bold text-stone-900 mt-0.5">
+                      {strengthData.periodMax1RM > 0
+                        ? `${formatNumber(strengthData.periodMax1RM, 1)}kg`
+                        : '-'}
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                    <p className="text-[10px] font-medium text-stone-400">세트 수</p>
+                    <p className="text-sm font-bold text-stone-900 mt-0.5">
+                      {strengthData.periodTotalSets}세트
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="px-4 py-3 space-y-4">
+              {safeExerciseId === 'ALL' ? (
+                <>
+                  <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-bold text-stone-800">총 부하량 (kg)</h3>
+                      <span className="text-[10px] font-medium text-stone-400">{periodLabel}</span>
+                    </div>
+                    <MiniBarChart
+                      data={strengthData.periodSortedAsc.map((d) => ({
+                        date: d.date,
+                        value: d.volume,
+                        decimals: 0,
+                      }))}
+                      color={partHex}
+                      unit="kg"
+                      emptyText={`${periodLabel} 운동 기록이 없습니다.`}
+                      isDark={isDark}
+                    />
+                  </div>
+                  <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-bold text-stone-800">세트 수</h3>
+                      <span className="text-[10px] font-medium text-stone-400">{periodLabel}</span>
+                    </div>
+                    <MiniBarChart
+                      data={strengthData.periodSortedAsc.map((d) => ({
+                        date: d.date,
+                        value: d.setCount,
+                        decimals: 0,
+                      }))}
+                      color={partHex}
+                      unit="세트"
+                      emptyText={`${periodLabel} 운동 기록이 없습니다.`}
+                      isDark={isDark}
+                    />
+                  </div>
+                </>
+              ) : strengthData.isBodyweightOnly ? (
+                <>
+                  <div className="px-3 py-2 rounded-xl bg-amber-50/70 border border-amber-200/70 text-[11px] text-amber-800">
+                    맨몸(추가 중량 0kg) 기록은 최대 횟수와 총 세트 수 추이로 확인합니다.
+                  </div>
+                  <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-bold text-stone-800">일별 최대 횟수</h3>
+                      <span className="text-[10px] font-medium text-stone-400">{periodLabel}</span>
+                    </div>
+                    <MiniLineChart
+                      data={strengthData.periodSortedAsc.map((d) => ({
+                        date: d.date,
+                        value: d.maxReps,
+                        decimals: 0,
+                      }))}
+                      color={partHex}
+                      unit="회"
+                      emptyText={`${periodLabel} 기록이 없습니다.`}
+                      isDark={isDark}
+                    />
+                  </div>
+                  <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-bold text-stone-800">세트 수</h3>
+                      <span className="text-[10px] font-medium text-stone-400">{periodLabel}</span>
+                    </div>
+                    <MiniBarChart
+                      data={strengthData.periodSortedAsc.map((d) => ({
+                        date: d.date,
+                        value: d.setCount,
+                        decimals: 0,
+                      }))}
+                      color={partHex}
+                      unit="세트"
+                      emptyText={`${periodLabel} 기록이 없습니다.`}
+                      isDark={isDark}
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-bold text-stone-800">총 부하량 (kg)</h3>
+                      <span className="text-[10px] font-medium text-stone-400">{periodLabel}</span>
+                    </div>
+                    <MiniBarChart
+                      data={strengthData.periodSortedAsc.map((d) => ({
+                        date: d.date,
+                        value: d.volume,
+                        decimals: 0,
+                      }))}
+                      color={partHex}
+                      unit="kg"
+                      emptyText={`${periodLabel} 기록이 없습니다.`}
+                      isDark={isDark}
+                    />
+                  </div>
+                  <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-bold text-stone-800">세트 수</h3>
+                      <span className="text-[10px] font-medium text-stone-400">{periodLabel}</span>
+                    </div>
+                    <MiniBarChart
+                      data={strengthData.periodSortedAsc.map((d) => ({
+                        date: d.date,
+                        value: d.setCount,
+                        decimals: 0,
+                      }))}
+                      color={partHex}
+                      unit="세트"
+                      emptyText={`${periodLabel} 기록이 없습니다.`}
+                      isDark={isDark}
+                    />
+                  </div>
+                  <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-bold text-stone-800">추정 1RM 추이 (kg)</h3>
+                      <span className="text-[10px] font-medium text-stone-400">{periodLabel}</span>
+                    </div>
+                    <MiniLineChart
+                      data={strengthData.periodSortedAsc
+                        .filter((d) => d.max1RM !== null)
+                        .map((d) => ({
+                          date: d.date,
+                          value: d.max1RM,
+                          decimals: 1,
+                        }))}
+                      color={partHex}
+                      unit="kg"
+                      emptyText={`${periodLabel} 추정 1RM 기록이 없습니다.`}
+                      isDark={isDark}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <section className="border-t border-stone-100 px-4 py-4 space-y-3 bg-[#FAF9F6]/40">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold text-stone-800">일자별 상세 히스토리</h3>
+                <span className="text-[11px] text-stone-400">최근 3개</span>
+              </div>
+
+              {strengthData.recentHistory.length === 0 ? (
+                <p className="text-xs text-stone-400 text-center py-6">기록된 세션이 없습니다.</p>
+              ) : (
+                <div className="space-y-3">
+                  {strengthData.recentHistory.map((bucket) => {
+                    const groups = Object.values(bucket.exerciseGroups);
+
+                    if (activeExercise && groups.length === 1) {
+                      const g = groups[0];
+                      const memoSets = g.sets.filter((s) => s.memo && s.memo.trim());
+                      return (
+                        <button
+                          key={bucket.date}
+                          type="button"
+                          onClick={() => onOpenHistoryRecord(bucket.date, activeExercise.id)}
+                          className="w-full text-left bg-white rounded-xl border border-stone-200/90 p-3 space-y-2 active:bg-stone-50"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-stone-900 tabular-nums">
+                              {formatKoreanDate(bucket.date)}
+                            </span>
+                            <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums">
+                              <span>{g.sets.length}세트</span>
+                              <span className="text-stone-300">·</span>
+                              <span>{formatNumber(g.volume)}kg</span>
+                              {bucket.max1RM !== null && (
+                                <>
+                                  <span className="text-stone-300">·</span>
+                                  <span className="font-semibold text-stone-700">
+                                    RM {formatNumber(bucket.max1RM, 1)}
+                                  </span>
+                                </>
+                              )}
+                              <ChevronRight className="w-3.5 h-3.5 text-stone-300 ml-0.5" />
+                            </div>
+                          </div>
+
+                          {memoSets.length > 0 && (
+                            <div className="space-y-1.5 pt-1 border-t border-stone-100">
+                              {memoSets.map((s) => (
+                                <div
+                                  key={s.id}
+                                  className="px-2.5 py-1.5 rounded-lg bg-amber-50/70 border border-amber-200/60 text-xs text-stone-700 leading-relaxed"
+                                >
+                                  <span className="font-semibold text-amber-800 mr-1.5 tabular-nums">
+                                    {s.setOrder}세트 · {formatWeightDisplay(s.weight, activeExercise.equipment)}×{s.reps}
+                                  </span>
+                                  <span>{s.memo}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={bucket.date}
+                        className="bg-white rounded-xl border border-stone-200/90 overflow-hidden"
+                      >
+                        <div className="px-3 py-2 bg-[#FAF9F6] border-b border-stone-100 flex items-center justify-between text-xs tabular-nums">
+                          <span className="font-bold text-stone-900">
+                            {formatKoreanDate(bucket.date)}
+                          </span>
+                          <span className="text-[11px] text-stone-500">
+                            {bucket.setCount}세트 · {formatNumber(bucket.volume)}kg
+                          </span>
+                        </div>
+
+                        <div className="divide-y divide-stone-100">
+                          {groups.map((g) => {
+                            const memoSets = g.sets.filter((s) => s.memo && s.memo.trim());
+                            const eqStyle = getEquipmentStyle(g.exercise.equipment, equipmentColors, isDark);
+                            return (
+                              <button
+                                key={g.exercise.id}
+                                type="button"
+                                onClick={() => onOpenHistoryRecord(bucket.date, g.exercise.id)}
+                                className="w-full text-left px-3 py-2.5 active:bg-stone-50 space-y-1.5"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                    <span className="text-xs font-bold text-stone-900 truncate">
+                                      {g.exercise.name}
+                                    </span>
+                                    <EquipmentBadge
+                                      equipment={g.exercise.equipment}
+                                      machineBrand={g.exercise.machineBrand}
+                                      colorStyle={eqStyle}
+                                      compact
+                                    />
+                                  </div>
+                                  <div className="flex items-center gap-1 text-[11px] text-stone-500 tabular-nums shrink-0">
+                                    <span>{g.sets.length}세트</span>
+                                    <ChevronRight className="w-3.5 h-3.5 text-stone-300" />
+                                  </div>
+                                </div>
+                                {memoSets.length > 0 && (
+                                  <div className="space-y-1">
+                                    {memoSets.map((s) => (
+                                      <div
+                                        key={s.id}
+                                        className="px-2.5 py-1.5 rounded-lg bg-amber-50/70 border border-amber-200/60 text-xs text-stone-700 leading-relaxed"
+                                      >
+                                        <span className="font-semibold text-amber-800 mr-1.5 tabular-nums">
+                                          {s.setOrder}세트 · {formatWeightDisplay(s.weight, g.exercise.equipment)}×{s.reps}
+                                        </span>
+                                        <span>{s.memo}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={onOpenMonthlyMemos}
+                className="w-full py-2.5 px-3 rounded-xl bg-white border border-stone-200 text-xs font-bold text-stone-700 flex items-center justify-center gap-1.5 active:bg-stone-100"
+              >
+                <span>더보기</span>
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
+              </button>
+            </section>
+          </div>
+        </>
+      ) : (
+        <div className="mx-3 bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden">
+          <div className="px-3 py-2.5 border-b border-stone-100 bg-[#FAF9F6]/60">
+            <HorizontalSwipeRow innerClassName="gap-1.5">
+              <button
+                type="button"
+                onClick={() => onChangeCardioId('ALL')}
+                className={`inline-flex items-center px-3 py-1.5 rounded-lg text-xs shrink-0 border transition-colors bg-white ${
+                  safeCardioId === 'ALL'
+                    ? 'font-bold text-stone-900'
+                    : 'border-stone-200 text-stone-500 font-medium'
+                }`}
+                style={safeCardioId === 'ALL' ? { borderColor: cardioStyle.dotHex } : undefined}
+              >
+                <span>전체</span>
+              </button>
+
+              {cardioExercises.map((ex) => {
+                const isSelected = safeCardioId === ex.id;
+                return (
+                  <button
+                    key={ex.id}
+                    type="button"
+                    onClick={() => onChangeCardioId(ex.id)}
+                    className={`inline-flex items-center px-3 py-1.5 rounded-lg text-xs shrink-0 border transition-colors bg-white ${
+                      isSelected
+                        ? 'font-bold text-stone-900'
+                        : 'border-stone-200 text-stone-600 font-medium'
+                    }`}
+                    style={isSelected ? { borderColor: cardioStyle.dotHex } : undefined}
+                  >
+                    <span>{ex.name}</span>
+                  </button>
+                );
+              })}
+            </HorizontalSwipeRow>
+          </div>
+
+          <div className="px-4 pt-4 pb-2 flex items-start justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0 pt-0.5">
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ backgroundColor: cardioStyle.dotHex }}
+              />
+              <h2 className="text-base font-bold text-stone-900 truncate">
+                {activeCardioExercise ? activeCardioExercise.name : '유산소 전체'}
+              </h2>
+            </div>
+
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-[#F0EFEA] border border-stone-200/80 shrink-0">
+              {ANALYSIS_PERIOD_OPTIONS.map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => onChangePeriod(opt.key)}
+                  className={`px-2 py-1 rounded-md text-[11px] transition-colors ${
+                    period === opt.key
+                      ? 'bg-white text-stone-900 font-bold shadow-sm'
+                      : 'text-stone-500 font-medium'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="px-4 py-2 grid grid-cols-3 gap-2 tabular-nums">
+            {safeCardioId === 'ALL' ? (
+              <>
+                <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                  <p className="text-[10px] font-medium text-stone-400">세션</p>
+                  <p className="text-sm font-bold text-stone-900 mt-0.5">{cardioData.sessions}회</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                  <p className="text-[10px] font-medium text-stone-400">총 시간</p>
+                  <p className="text-sm font-bold text-stone-900 mt-0.5">
+                    {cardioData.totalDuration > 0 ? formatDuration(cardioData.totalDuration) : '-'}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                  <p className="text-[10px] font-medium text-stone-400">총 칼로리</p>
+                  <p className="text-sm font-bold text-stone-900 mt-0.5">
+                    {cardioData.totalCalories > 0
+                      ? `${formatNumber(Math.round(cardioData.totalCalories))}`
+                      : '-'}
+                    {cardioData.totalCalories > 0 && (
+                      <span className="text-[10px] font-normal text-stone-400 ml-0.5">kcal</span>
+                    )}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                  <p className="text-[10px] font-medium text-stone-400">총 시간</p>
+                  <p className="text-sm font-bold text-stone-900 mt-0.5">
+                    {cardioData.totalDuration > 0 ? formatDuration(cardioData.totalDuration) : '-'}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                  <p className="text-[10px] font-medium text-stone-400">
+                    {cardioData.distanceSeries.length > 0 ? '총 거리' : '평균 심박수'}
+                  </p>
+                  <p className="text-sm font-bold text-stone-900 mt-0.5">
+                    {cardioData.distanceSeries.length > 0
+                      ? `${formatNumber(cardioData.totalDistance, 1)}km`
+                      : cardioData.avgHr !== null
+                      ? `${cardioData.avgHr}bpm`
+                      : '-'}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                  <p className="text-[10px] font-medium text-stone-400">총 칼로리</p>
+                  <p className="text-sm font-bold text-stone-900 mt-0.5">
+                    {cardioData.totalCalories > 0
+                      ? `${formatNumber(Math.round(cardioData.totalCalories))}`
+                      : '-'}
+                    {cardioData.totalCalories > 0 && (
+                      <span className="text-[10px] font-normal text-stone-400 ml-0.5">kcal</span>
+                    )}
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="px-4 py-3 space-y-4">
+            {cardioData.durationSeries.length > 0 && (
+              <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-xs font-bold text-stone-800">시간 (분)</h3>
+                  <span className="text-[10px] font-medium text-stone-400">{periodLabel}</span>
+                </div>
+                <MiniBarChart
+                  data={cardioData.durationSeries}
+                  color={cardioStyle.dotHex}
+                  unit="분"
+                  isDark={isDark}
+                />
+              </div>
+            )}
+
+            {cardioData.caloriesSeries.length > 0 && (
+              <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-xs font-bold text-stone-800">칼로리 (kcal)</h3>
+                  <span className="text-[10px] font-medium text-stone-400">{periodLabel}</span>
+                </div>
+                <MiniBarChart
+                  data={cardioData.caloriesSeries}
+                  color={cardioStyle.dotHex}
+                  unit="kcal"
+                  isDark={isDark}
+                />
+              </div>
+            )}
+
+            {cardioData.distanceSeries.length > 0 && (
+              <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-xs font-bold text-stone-800">거리 (km)</h3>
+                  <span className="text-[10px] font-medium text-stone-400">{periodLabel}</span>
+                </div>
+                <MiniBarChart
+                  data={cardioData.distanceSeries}
+                  color={cardioStyle.dotHex}
+                  unit="km"
+                  isDark={isDark}
+                />
+              </div>
+            )}
+
+            {activeCardioExercise && cardioData.avgHrSeries.length > 0 && (
+              <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-xs font-bold text-stone-800">평균 심박수 (bpm)</h3>
+                  <span className="text-[10px] font-medium text-stone-400">{periodLabel}</span>
+                </div>
+                <MiniLineChart
+                  data={cardioData.avgHrSeries}
+                  color={cardioStyle.dotHex}
+                  unit="bpm"
+                  isDark={isDark}
+                />
+              </div>
+            )}
+
+            {cardioData.durationSeries.length === 0 &&
+              cardioData.caloriesSeries.length === 0 &&
+              cardioData.distanceSeries.length === 0 &&
+              (!activeCardioExercise || cardioData.avgHrSeries.length === 0) && (
+                <div className="py-10 text-center text-xs text-stone-400">
+                  {periodLabel} 유산소 기록이 없습니다.
+                </div>
+              )}
+          </div>
+
+          <section className="border-t border-stone-100 px-4 py-4 space-y-3 bg-[#FAF9F6]/40">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-stone-800">일자별 상세 히스토리</h3>
+              <span className="text-[11px] text-stone-400">최근 3개</span>
+            </div>
+
+            {cardioData.recentHistory.length === 0 ? (
+              <p className="text-xs text-stone-400 text-center py-6">기록된 세션이 없습니다.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {cardioData.recentHistory.map((bucket) => (
+                  <div
+                    key={bucket.date}
+                    className="bg-white rounded-xl border border-stone-200/90 overflow-hidden"
+                  >
+                    <div className="px-3 py-2 bg-[#FAF9F6] border-b border-stone-100 flex items-center justify-between text-xs tabular-nums">
+                      <span className="font-bold text-stone-900">
+                        {formatKoreanDate(bucket.date)}
+                      </span>
+                      <span className="text-[11px] text-stone-500">
+                        {bucket.logs.length}건
+                      </span>
+                    </div>
+                    <div className="divide-y divide-stone-100">
+                      {bucket.logs.map(({ log, exercise }) => {
+                        const metrics = formatCardioMetricsList(log);
+                        return (
+                          <button
+                            key={log.id}
+                            type="button"
+                            onClick={() => onOpenCardioHistoryRecord(bucket.date, exercise.id, log.id)}
+                            className="w-full text-left px-3 py-2.5 active:bg-stone-50 space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-stone-900 truncate">
+                                {exercise.name}
+                              </span>
+                              <div className="flex items-center gap-1 text-[11px] text-stone-500 tabular-nums shrink-0">
+                                <span>{metrics.join(' · ') || '-'}</span>
+                                <ChevronRight className="w-3.5 h-3.5 text-stone-300" />
+                              </div>
+                            </div>
+                            {log.memo && log.memo.trim() && (
+                              <div className="px-2.5 py-1.5 rounded-lg bg-amber-50/70 border border-amber-200/60 text-xs text-stone-700 leading-relaxed">
+                                {log.memo}
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenMonthlyMemos}
+              className="w-full py-2.5 px-3 rounded-xl bg-white border border-stone-200 text-xs font-bold text-stone-700 flex items-center justify-center gap-1.5 active:bg-stone-100"
+            >
+              <span>더보기</span>
+              <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
+            </button>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
