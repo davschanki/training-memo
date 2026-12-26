@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { GripVertical, Plus, Trash2, X } from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
 import { EQUIPMENT_META, WEEKDAY_LABELS } from '../constants/tokens';
 import {
   formatDuration,
@@ -569,9 +569,21 @@ export default function RoutineView({
                               onPointerDown={(e) => startHandleDrag(e, dow, it.id, ids)}
                               onContextMenu={(e) => e.preventDefault()}
                               style={{ touchAction: 'none' }}
-                              className="p-1 -ml-1 rounded-lg text-stone-400 active:text-stone-900 active:bg-stone-100 cursor-grab active:cursor-grabbing shrink-0"
+                              className="p-1 -ml-1 rounded-lg flex items-center justify-center text-stone-400 active:text-stone-900 active:bg-stone-100 cursor-grab active:cursor-grabbing shrink-0"
                             >
-                              <GripVertical className="w-4 h-4" />
+                              <svg
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                aria-hidden="true"
+                                className="w-4 h-4"
+                              >
+                                <line x1="5" y1="5" x2="19" y2="5" />
+                                <line x1="5" y1="12" x2="19" y2="12" />
+                                <line x1="5" y1="19" x2="19" y2="19" />
+                              </svg>
                             </button>
                           )}
 
