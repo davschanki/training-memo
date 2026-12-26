@@ -167,8 +167,14 @@ export default function BodyMonthlyMemoView({
                 });
               }
               if (item.metrics.deficit !== null) {
+                const deficitTag =
+                  item.metrics.deficit > 0
+                    ? '적자'
+                    : item.metrics.deficit < 0
+                    ? '초과'
+                    : '균형';
                 pills.push({
-                  label: `${item.metrics.deficit > 0 ? '+' : ''}${formatNumber(item.metrics.deficit)}kcal`,
+                  label: `${deficitTag} ${formatNumber(Math.abs(item.metrics.deficit))}kcal`,
                   tone:
                     item.metrics.deficit > 0
                       ? 'positive'

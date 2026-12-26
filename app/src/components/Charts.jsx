@@ -620,9 +620,8 @@ export function MiniSignedBarChart({
           선택 날짜: <strong className="text-stone-800">{formatKoreanDate(activeItem.date)}</strong>
         </span>
         <span className="font-bold shrink-0" style={{ color: activeColor }}>
-          {activeItem.value > 0 ? '+' : ''}
-          {formatNumber(activeItem.value, activeItem.decimals ?? 0)}
-          {unit} ({activeTag})
+          {formatNumber(Math.abs(activeItem.value), activeItem.decimals ?? 0)}
+          {unit} {activeTag}
         </span>
       </div>
 
@@ -646,7 +645,7 @@ export function MiniSignedBarChart({
               strokeDasharray="3 3"
             />
             <text x={padL} y={padT - 4} textAnchor="start" fontSize="8.5" fill={yTickFill}>
-              +{formatNumber(maxPos)}
+              {positiveLabel} {formatNumber(maxPos)}
             </text>
           </>
         )}
@@ -669,7 +668,7 @@ export function MiniSignedBarChart({
               fontSize="8.5"
               fill={yTickFill}
             >
-              -{formatNumber(maxNeg)}
+              {negativeLabel} {formatNumber(maxNeg)}
             </text>
           </>
         )}
@@ -731,8 +730,7 @@ export function MiniSignedBarChart({
                   fontWeight={isSelected ? '700' : '500'}
                   fill={isSelected ? selectedTextFill : mutedTextFill}
                 >
-                  {isPos ? '+' : ''}
-                  {formatNumber(item.value, item.decimals ?? 0)}
+                  {formatNumber(Math.abs(item.value), item.decimals ?? 0)}
                 </text>
               )}
             </g>

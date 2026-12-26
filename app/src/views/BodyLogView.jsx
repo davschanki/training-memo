@@ -91,6 +91,7 @@ export default function BodyLogView({
 
   const [form, setForm] = useState(() => buildFormFromLog(existingLog));
   const [isPinnedOpen, setIsPinnedOpen] = useState(false);
+  const [isEnergyBalanceOpen, setIsEnergyBalanceOpen] = useState(false);
   const [draftPinnedMemo, setDraftPinnedMemo] = useState(bodyPinnedMemo || '');
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [pickerMonth, setPickerMonth] = useState(() => {
@@ -472,117 +473,165 @@ export default function BodyLogView({
           </div>
         </section>
 
-        {/* 자동 계산 영역 (읽기 전용 요약 카드) */}
-        <section className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
-          <div className="px-3.5 py-2.5 border-b border-stone-100 flex items-center justify-between">
-            <span className="text-xs font-bold text-stone-900">에너지 밸런스</span>
-            <span className="text-[11px] text-stone-400">자동 계산</span>
-          </div>
+        {/* 칼로리 적자 중심 카드 (중간 정렬, +/- 부호 없이 적자/초과 명확 표시) */}
+        <section className="bg-white rounded-2xl border border-stone-200 shadow-sm px-4 py-4 text-center space-y-1.5">
+          <p className="text-[11px] font-semibold text-stone-400">칼로리 적자</p>
 
-          <div className="divide-y divide-stone-100">
-            {/* 기준 BMR */}
-            <div className="px-3.5 py-3 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-stone-700">기준 BMR</p>
-                {metrics.effectiveBmr === null ? (
-                  <p className="text-[11px] text-stone-400 mt-0.5">
-                    설정 &gt; 신체 설정에서 기본 BMR을 입력해 주세요
-                  </p>
-                ) : (
-                  <p className="text-[11px] text-stone-400 mt-0.5">
-                    {metrics.isSnapshot && baseBmr !== null && metrics.effectiveBmr !== baseBmr
-                      ? '기록 당시 기준 BMR 적용'
-                      : '일일 기초대사량 기준'}
-                  </p>
-                )}
-              </div>
-
-              {metrics.effectiveBmr !== null ? (
-                <span className="text-sm font-bold text-stone-900 tabular-nums shrink-0">
-                  {formatNumber(metrics.effectiveBmr)} kcal
+          {metrics.deficit !== null ? (
+            <>
+              <div className="flex items-center justify-center gap-2 tabular-nums">
+                <span
+                  className={`text-2xl font-bold tracking-tight ${
+                    metrics.deficit > 0
+                      ? 'text-emerald-600'
+                      : metrics.deficit < 0
+                      ? 'text-rose-600'
+                      : 'text-stone-800'
+                  }`}
+                >
+                  {formatNumber(Math.abs(metrics.deficit))}
+                  <span className="text-sm font-semibold ml-1">kcal</span>
                 </span>
-              ) : onOpenBodySettings ? (
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-bold leading-none ${
+                    metrics.deficit > 0
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : metrics.deficit < 0
+                      ? 'bg-rose-50 border-rose-200 text-rose-700'
+                      : 'bg-stone-100 border-stone-200 text-stone-600'
+                  }`}
+                >
+                  {metrics.deficit > 0 ? '적자' : metrics.deficit < 0 ? '초과' : '균형'}
+                </span>
+              </div>
+              <p className="text-[11px] text-stone-400 tabular-nums">
+                총 소비 {formatNumber(metrics.totalBurn)} − 섭취 {formatNumber(metrics.intakeKcal)} kcal
+              </p>
+            </>
+          ) : (
+            <div className="space-y-2 py-0.5">
+              <p className="text-xl font-bold text-stone-300 tabular-nums">-</p>
+              <p className="text-[11px] text-stone-400">
+                {metrics.effectiveBmr === null
+                  ? '설정 > 신체 설정에서 기본 BMR을 입력해 주세요'
+                  : metrics.intakeKcal === null && metrics.activeKcal === null
+                  ? '섭취·활동 칼로리 입력 시 자동 계산됩니다'
+                  : metrics.intakeKcal === null
+                  ? '섭취 칼로리 입력 시 자동 계산됩니다'
+                  : '활동 칼로리 입력 시 자동 계산됩니다'}
+              </p>
+              {metrics.effectiveBmr === null && onOpenBodySettings && (
                 <button
                   type="button"
                   onClick={() => {
                     saveCurrentDraft();
                     onOpenBodySettings();
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-[#FAF9F6] border border-stone-200 text-[11px] font-bold text-stone-700 active:bg-stone-100 shrink-0"
+                  className="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#FAF9F6] border border-stone-200 text-[11px] font-bold text-stone-700 active:bg-stone-100"
                 >
-                  설정하기
+                  기본 BMR 설정하기
                 </button>
-              ) : (
-                <span className="text-xs font-semibold text-stone-400 shrink-0">미설정</span>
               )}
             </div>
+          )}
+        </section>
 
-            {/* BMR + TEF */}
-            <div className="px-3.5 py-3 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-stone-700">BMR + TEF</p>
-                <p className="text-[11px] text-stone-400 tabular-nums mt-0.5">
-                  {metrics.bmrPlusTef !== null
-                    ? `BMR ${formatNumber(metrics.effectiveBmr)} + TEF ${formatNumber(metrics.tef)} (10%)`
-                    : metrics.effectiveBmr === null
-                    ? '기본 BMR 미설정'
-                    : '섭취 칼로리 입력 시 자동 계산'}
-                </p>
-              </div>
-              <span className="text-sm font-bold text-stone-900 tabular-nums shrink-0">
-                {metrics.bmrPlusTef !== null ? `${formatNumber(metrics.bmrPlusTef)} kcal` : '-'}
+        {/* 에너지 밸런스 상세 (기본 접힘) */}
+        <section className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setIsEnergyBalanceOpen((prev) => !prev)}
+            className="w-full px-3.5 py-2.5 bg-[#FAF9F6] flex items-center justify-between gap-2 active:bg-stone-100 transition-colors"
+          >
+            <span className="text-xs font-bold text-stone-800">에너지 밸런스</span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[11px] text-stone-400 tabular-nums">
+                {metrics.bmrPlusTef !== null
+                  ? `BMR+TEF ${formatNumber(metrics.bmrPlusTef)}kcal`
+                  : metrics.effectiveBmr !== null
+                  ? `BMR ${formatNumber(metrics.effectiveBmr)}kcal`
+                  : 'BMR 미설정'}
               </span>
+              <ChevronDown
+                className={`w-4 h-4 text-stone-400 transition-transform duration-150 shrink-0 ${
+                  isEnergyBalanceOpen ? 'rotate-180' : ''
+                }`}
+              />
             </div>
+          </button>
 
-            {/* 칼로리 적자 */}
-            <div className="px-3.5 py-3 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <p className="text-xs font-bold text-stone-700">칼로리 적자</p>
-                  {metrics.deficit !== null && (
-                    <span
-                      className={`inline-flex items-center px-1.5 py-0.5 rounded-md border text-[10px] font-bold leading-none ${
-                        metrics.deficit > 0
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                          : metrics.deficit < 0
-                          ? 'bg-rose-50 border-rose-200 text-rose-700'
-                          : 'bg-stone-100 border-stone-200 text-stone-600'
-                      }`}
-                    >
-                      {metrics.deficit > 0 ? '적자' : metrics.deficit < 0 ? '초과' : '균형'}
-                    </span>
+          {isEnergyBalanceOpen && (
+            <div className="border-t border-stone-100 divide-y divide-stone-100">
+              {/* 기준 BMR */}
+              <div className="px-3.5 py-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-stone-700">기준 BMR</p>
+                  {metrics.effectiveBmr === null ? (
+                    <p className="text-[11px] text-stone-400 mt-0.5">
+                      설정 &gt; 신체 설정에서 기본 BMR을 입력해 주세요
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-stone-400 mt-0.5">
+                      {metrics.isSnapshot && baseBmr !== null && metrics.effectiveBmr !== baseBmr
+                        ? '기록 당시 기준 BMR 적용'
+                        : '일일 기초대사량 기준'}
+                    </p>
                   )}
                 </div>
-                <p className="text-[11px] text-stone-400 tabular-nums mt-0.5">
-                  {metrics.deficit !== null
-                    ? `총 소비 ${formatNumber(metrics.totalBurn)} − 섭취 ${formatNumber(metrics.intakeKcal)}`
-                    : metrics.effectiveBmr === null
-                    ? '기본 BMR 설정 필요'
-                    : metrics.intakeKcal === null && metrics.activeKcal === null
-                    ? '섭취·활동 칼로리 입력 시 자동 계산'
-                    : metrics.intakeKcal === null
-                    ? '섭취 칼로리 입력 시 자동 계산'
-                    : '활동 칼로리 입력 시 자동 계산'}
-                </p>
+
+                {metrics.effectiveBmr !== null ? (
+                  <span className="text-sm font-bold text-stone-900 tabular-nums shrink-0">
+                    {formatNumber(metrics.effectiveBmr)} kcal
+                  </span>
+                ) : onOpenBodySettings ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveCurrentDraft();
+                      onOpenBodySettings();
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-[#FAF9F6] border border-stone-200 text-[11px] font-bold text-stone-700 active:bg-stone-100 shrink-0"
+                  >
+                    설정하기
+                  </button>
+                ) : (
+                  <span className="text-xs font-semibold text-stone-400 shrink-0">미설정</span>
+                )}
               </div>
 
-              <span
-                className={`text-base font-bold tabular-nums shrink-0 ${
-                  metrics.deficit === null
-                    ? 'text-stone-400'
-                    : metrics.deficit > 0
-                    ? 'text-emerald-600'
-                    : metrics.deficit < 0
-                    ? 'text-rose-600'
-                    : 'text-stone-700'
-                }`}
-              >
-                {metrics.deficit !== null
-                  ? `${metrics.deficit > 0 ? '+' : ''}${formatNumber(metrics.deficit)} kcal`
-                  : '-'}
-              </span>
+              {/* BMR + TEF */}
+              <div className="px-3.5 py-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-stone-700">BMR + TEF</p>
+                  <p className="text-[11px] text-stone-400 tabular-nums mt-0.5">
+                    {metrics.bmrPlusTef !== null
+                      ? `BMR ${formatNumber(metrics.effectiveBmr)} + TEF ${formatNumber(metrics.tef)} (10%)`
+                      : metrics.effectiveBmr === null
+                      ? '기본 BMR 미설정'
+                      : '섭취 칼로리 입력 시 자동 계산'}
+                  </p>
+                </div>
+                <span className="text-sm font-bold text-stone-900 tabular-nums shrink-0">
+                  {metrics.bmrPlusTef !== null ? `${formatNumber(metrics.bmrPlusTef)} kcal` : '-'}
+                </span>
+              </div>
+
+              {/* 총 소비 칼로리 */}
+              <div className="px-3.5 py-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-stone-700">총 소비 칼로리</p>
+                  <p className="text-[11px] text-stone-400 tabular-nums mt-0.5">
+                    {metrics.totalBurn !== null
+                      ? `BMR+TEF ${formatNumber(metrics.bmrPlusTef)} + 활동 ${formatNumber(metrics.activeKcal)}`
+                      : 'BMR · 섭취 · 활동 입력 시 자동 계산'}
+                  </p>
+                </div>
+                <span className="text-sm font-bold text-stone-900 tabular-nums shrink-0">
+                  {metrics.totalBurn !== null ? `${formatNumber(metrics.totalBurn)} kcal` : '-'}
+                </span>
+              </div>
             </div>
-          </div>
+          )}
         </section>
 
         {/* 일일 특이점 메모 */}

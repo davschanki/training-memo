@@ -568,9 +568,13 @@ export default function HomeCalendarView({
         <button
           type="button"
           onClick={onAddToday}
-          className="py-3.5 px-3 rounded-2xl bg-stone-900 text-white text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 active:bg-stone-800 transition-colors whitespace-nowrap"
+          className="py-3.5 px-3 rounded-2xl bg-white border border-stone-200 text-stone-900 text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 active:bg-stone-50 transition-colors whitespace-nowrap"
         >
-          <Plus className="w-4 h-4 shrink-0" strokeWidth={2.6} />
+          <Plus
+            className="w-4 h-4 shrink-0"
+            strokeWidth={2.6}
+            style={{ color: isDark ? '#FB923C' : '#EA580C' }}
+          />
           <span>트레이닝 추가</span>
         </button>
 
@@ -584,7 +588,7 @@ export default function HomeCalendarView({
         </button>
       </div>
 
-      {/* 오늘의 기록 카드 (좌우 스와이프 & 타이틀/점 탭 전환: 트레이닝 ↔ 신체) */}
+      {/* 오늘의 기록 카드 (좌우 스와이프 & 하단 점/타이틀 탭 전환: 트레이닝 ↔ 신체) */}
       <section className="px-4 mt-3.5">
         <div
           data-no-swipe-back="true"
@@ -597,58 +601,15 @@ export default function HomeCalendarView({
           className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden"
         >
           <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                onClick={() => setTodayCardPage((prev) => (prev === 0 ? 1 : 0))}
-                className="flex items-center gap-2 min-w-0 text-left active:opacity-70 transition-opacity"
-              >
-                <span className="text-sm font-bold text-stone-900 shrink-0">
-                  {todayCardPage === 0 ? '오늘의 트레이닝 기록' : '오늘의 신체 기록'}
-                </span>
-              </button>
-
-              <div
-                className="inline-flex items-center gap-1.5 shrink-0"
-                role="tablist"
-                aria-label="오늘의 기록 전환"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={todayCardPage === 0}
-                  aria-label="오늘의 트레이닝 기록 보기"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setTodayCardPage(0);
-                  }}
-                  className="p-0.5 flex items-center justify-center"
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full transition-colors ${
-                      todayCardPage === 0 ? 'bg-stone-900' : 'bg-stone-300'
-                    }`}
-                  />
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={todayCardPage === 1}
-                  aria-label="오늘의 신체 기록 보기"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setTodayCardPage(1);
-                  }}
-                  className="p-0.5 flex items-center justify-center"
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full transition-colors ${
-                      todayCardPage === 1 ? 'bg-stone-900' : 'bg-stone-300'
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={() => setTodayCardPage((prev) => (prev === 0 ? 1 : 0))}
+              className="flex items-center gap-2 min-w-0 text-left active:opacity-70 transition-opacity"
+            >
+              <span className="text-sm font-bold text-stone-900 shrink-0">
+                {todayCardPage === 0 ? '오늘의 트레이닝 기록' : '오늘의 신체 기록'}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -855,12 +816,17 @@ export default function HomeCalendarView({
                           value: formatBodyNum(todayBodySummary.log?.proteinG, 'g', 0),
                         },
                         {
-                          label: '적자',
+                          label:
+                            todayBodySummary.metrics.deficit === null
+                              ? '칼로리 적자'
+                              : todayBodySummary.metrics.deficit > 0
+                              ? '칼로리 적자'
+                              : todayBodySummary.metrics.deficit < 0
+                              ? '칼로리 초과'
+                              : '칼로리 균형',
                           value:
                             todayBodySummary.metrics.deficit !== null
-                              ? `${todayBodySummary.metrics.deficit > 0 ? '+' : ''}${formatNumber(
-                                  todayBodySummary.metrics.deficit
-                                )}kcal`
+                              ? `${formatNumber(Math.abs(todayBodySummary.metrics.deficit))}kcal`
                               : '-',
                           tone:
                             todayBodySummary.metrics.deficit === null
@@ -906,6 +872,42 @@ export default function HomeCalendarView({
               </button>
             )}
           </div>
+        </div>
+
+        {/* 박스 밖 하단 중앙 페이지 인디케이터 */}
+        <div
+          className="mt-2.5 flex items-center justify-center gap-2"
+          role="tablist"
+          aria-label="오늘의 기록 전환"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={todayCardPage === 0}
+            aria-label="오늘의 트레이닝 기록 보기"
+            onClick={() => setTodayCardPage(0)}
+            className="p-1 flex items-center justify-center"
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                todayCardPage === 0 ? 'bg-stone-900' : 'bg-stone-300'
+              }`}
+            />
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={todayCardPage === 1}
+            aria-label="오늘의 신체 기록 보기"
+            onClick={() => setTodayCardPage(1)}
+            className="p-1 flex items-center justify-center"
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                todayCardPage === 1 ? 'bg-stone-900' : 'bg-stone-300'
+              }`}
+            />
+          </button>
         </div>
       </section>
     </div>

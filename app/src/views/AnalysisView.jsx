@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ChevronRight, PersonStanding } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { ANALYSIS_PERIOD_OPTIONS } from '../constants/tokens';
 import {
   shiftDateKey,
@@ -282,15 +282,29 @@ export default function AnalysisView({
         </div>
 
         {onSwitchToBodyAnalysis && (
-          <button
-            type="button"
-            onClick={onSwitchToBodyAnalysis}
-            aria-label="신체 분석으로 전환"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-stone-200 shadow-sm text-xs font-bold text-stone-700 active:bg-stone-100 transition-colors shrink-0"
+          <div
+            className="inline-flex items-center p-1 rounded-xl bg-[#F0EFEA] border border-stone-200/80 shrink-0"
+            role="tablist"
+            aria-label="분석 유형 전환"
           >
-            <PersonStanding className="w-4 h-4 text-stone-700" />
-            <span>신체분석</span>
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={false}
+              onClick={onSwitchToBodyAnalysis}
+              className="px-3 py-1.5 rounded-lg text-xs text-stone-500 font-medium transition-colors whitespace-nowrap"
+            >
+              신체
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={true}
+              className="px-3 py-1.5 rounded-lg text-xs bg-white text-stone-900 font-bold shadow-sm transition-colors whitespace-nowrap"
+            >
+              운동
+            </button>
+          </div>
         )}
       </header>
 

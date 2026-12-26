@@ -14,7 +14,7 @@ import {
   Download,
   Upload,
   X,
-  Scale,
+  PersonStanding,
 } from 'lucide-react';
 import {
   PRESET_PART_COLORS,
@@ -180,7 +180,7 @@ export default function SettingsView({
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-[#FAF9F6] border border-stone-200 flex items-center justify-center shrink-0">
-                  <Scale className="w-4 h-4 text-stone-700" />
+                  <PersonStanding className="w-4 h-4 text-stone-700" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-stone-900">신체 설정</p>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Calendar, BarChart2, Settings, Repeat, ArrowLeft, Scale, PersonStanding } from 'lucide-react';
+import { Calendar, BarChart2, Settings, Repeat, ArrowLeft, PersonStanding, HeartPulse } from 'lucide-react';
 import {
   STORAGE_KEYS,
   PRESET_PART_COLORS,
@@ -1716,7 +1716,7 @@ export default function App() {
             </div>
           )}
 
-          {/* 하단 고정 5탭 바 (1. 홈 / 2. 루틴 / 3. 신체 / 4. 운동분석 / 5. 설정) */}
+          {/* 하단 고정 5탭 바 (1. 홈 / 2. 신체 / 3. 분석 / 4. 루틴 / 5. 설정) */}
           <nav
             className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white/95 backdrop-blur-sm border-t border-stone-200 z-30"
             style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
@@ -1739,6 +1739,64 @@ export default function App() {
                   }`}
                 >
                   홈
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  lastHomeTapRef.current = 0;
+                  lastAnalysisTapRef.current = 0;
+                  activeSaveDraftRef.current?.();
+                  blurActiveElement();
+                  setBodyTabDate(todayKey);
+                  setActiveTab('body');
+                  setAnalysisWorkoutView(null);
+                  setAnalysisCardioView(null);
+                  setBodyAnalysisLogView(null);
+                  window.scrollTo({ top: 0 });
+                }}
+                className={`flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${
+                  activeTab === 'body' ? 'text-stone-900' : 'text-stone-400'
+                }`}
+              >
+                <PersonStanding
+                  className="w-[19px] h-[19px] shrink-0"
+                  strokeWidth={activeTab === 'body' ? 2.4 : 1.8}
+                />
+                <span
+                  className={`text-[10px] leading-none whitespace-nowrap tracking-tight ${
+                    activeTab === 'body' ? 'font-bold' : 'font-medium'
+                  }`}
+                >
+                  신체
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleAnalysisTabClick}
+                className={`flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${
+                  activeTab === 'analysis' ? 'text-stone-900' : 'text-stone-400'
+                }`}
+              >
+                {analysisMode === 'body' ? (
+                  <HeartPulse
+                    className="w-[19px] h-[19px] shrink-0"
+                    strokeWidth={activeTab === 'analysis' ? 2.4 : 1.8}
+                  />
+                ) : (
+                  <BarChart2
+                    className="w-[19px] h-[19px] shrink-0"
+                    strokeWidth={activeTab === 'analysis' ? 2.4 : 1.8}
+                  />
+                )}
+                <span
+                  className={`text-[10px] leading-none whitespace-nowrap tracking-tight ${
+                    activeTab === 'analysis' ? 'font-bold' : 'font-medium'
+                  }`}
+                >
+                  {analysisMode === 'body' ? '신체 분석' : '운동 분석'}
                 </span>
               </button>
 
@@ -1773,64 +1831,6 @@ export default function App() {
                   }`}
                 >
                   루틴
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  lastHomeTapRef.current = 0;
-                  lastAnalysisTapRef.current = 0;
-                  activeSaveDraftRef.current?.();
-                  blurActiveElement();
-                  setBodyTabDate(todayKey);
-                  setActiveTab('body');
-                  setAnalysisWorkoutView(null);
-                  setAnalysisCardioView(null);
-                  setBodyAnalysisLogView(null);
-                  window.scrollTo({ top: 0 });
-                }}
-                className={`flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${
-                  activeTab === 'body' ? 'text-stone-900' : 'text-stone-400'
-                }`}
-              >
-                <Scale
-                  className="w-[19px] h-[19px] shrink-0"
-                  strokeWidth={activeTab === 'body' ? 2.4 : 1.8}
-                />
-                <span
-                  className={`text-[10px] leading-none whitespace-nowrap tracking-tight ${
-                    activeTab === 'body' ? 'font-bold' : 'font-medium'
-                  }`}
-                >
-                  신체
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleAnalysisTabClick}
-                className={`flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${
-                  activeTab === 'analysis' ? 'text-stone-900' : 'text-stone-400'
-                }`}
-              >
-                {analysisMode === 'body' ? (
-                  <PersonStanding
-                    className="w-[19px] h-[19px] shrink-0"
-                    strokeWidth={activeTab === 'analysis' ? 2.4 : 1.8}
-                  />
-                ) : (
-                  <BarChart2
-                    className="w-[19px] h-[19px] shrink-0"
-                    strokeWidth={activeTab === 'analysis' ? 2.4 : 1.8}
-                  />
-                )}
-                <span
-                  className={`text-[10px] leading-none whitespace-nowrap tracking-tight ${
-                    activeTab === 'analysis' ? 'font-bold' : 'font-medium'
-                  }`}
-                >
-                  {analysisMode === 'body' ? '신체분석' : '운동분석'}
                 </span>
               </button>
 

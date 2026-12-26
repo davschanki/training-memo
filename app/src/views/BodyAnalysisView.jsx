@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { ChevronRight, BarChart2 } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import {
   ANALYSIS_PERIOD_OPTIONS,
   INITIAL_BODY_BAR_COLOR,
@@ -172,15 +172,29 @@ export default function BodyAnalysisView({
           <h1 className="text-xl font-bold text-stone-900 tracking-tight">신체 분석</h1>
         </div>
 
-        <button
-          type="button"
-          onClick={onSwitchToTraining}
-          aria-label="트레이닝 분석으로 전환"
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-stone-200 shadow-sm text-xs font-bold text-stone-700 active:bg-stone-100 transition-colors shrink-0"
+        <div
+          className="inline-flex items-center p-1 rounded-xl bg-[#F0EFEA] border border-stone-200/80 shrink-0"
+          role="tablist"
+          aria-label="분석 유형 전환"
         >
-          <BarChart2 className="w-4 h-4 text-stone-700" />
-          <span>운동분석</span>
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={true}
+            className="px-3 py-1.5 rounded-lg text-xs bg-white text-stone-900 font-bold shadow-sm transition-colors whitespace-nowrap"
+          >
+            신체
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={false}
+            onClick={onSwitchToTraining}
+            className="px-3 py-1.5 rounded-lg text-xs text-stone-500 font-medium transition-colors whitespace-nowrap"
+          >
+            운동
+          </button>
+        </div>
       </header>
 
       <div className="mx-3 bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden">
@@ -283,19 +297,17 @@ export default function BodyAnalysisView({
               }`}
             >
               {analysisData.avgDeficit !== null
-                ? `${analysisData.avgDeficit > 0 ? '+' : ''}${formatNumber(analysisData.avgDeficit)}kcal`
-                : '-'}
-            </p>
-            <p className="text-[10px] text-stone-400 mt-0.5">
-              {analysisData.deficitCount > 0
-                ? `${analysisData.deficitCount}일 평균 · ${
+                ? `${formatNumber(Math.abs(analysisData.avgDeficit))}kcal ${
                     analysisData.avgDeficit > 0
                       ? '적자'
                       : analysisData.avgDeficit < 0
                       ? '초과'
                       : '균형'
                   }`
-                : '계산 데이터 없음'}
+                : '-'}
+            </p>
+            <p className="text-[10px] text-stone-400 mt-0.5">
+              {analysisData.deficitCount > 0 ? `${analysisData.deficitCount}일 평균` : '계산 데이터 없음'}
             </p>
           </div>
 
@@ -449,8 +461,14 @@ export default function BodyAnalysisView({
                   });
                 }
                 if (item.metrics.deficit !== null) {
+                  const deficitTag =
+                    item.metrics.deficit > 0
+                      ? '적자'
+                      : item.metrics.deficit < 0
+                      ? '초과'
+                      : '균형';
                   pills.push({
-                    label: `${item.metrics.deficit > 0 ? '+' : ''}${formatNumber(item.metrics.deficit)}kcal`,
+                    label: `${deficitTag} ${formatNumber(Math.abs(item.metrics.deficit))}kcal`,
                     tone:
                       item.metrics.deficit > 0
                         ? 'positive'
