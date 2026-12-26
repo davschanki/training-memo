@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Calendar, BarChart2, Settings, Repeat } from 'lucide-react';
+import { Calendar, BarChart2, Settings, Repeat, ArrowLeft } from 'lucide-react';
 import {
   STORAGE_KEYS,
   PRESET_PART_COLORS,
@@ -562,6 +562,214 @@ export default function App() {
     workoutSets.some((s) => s.date === selectedDate) ||
     cardioLogs.some((l) => l.date === selectedDate);
 
+  // 전역 뒤로가기 스와이프 & 편집 중 홈 더블탭 복귀용 ref
+  const customBackActionRef = useRef(null);
+  const activeSaveDraftRef = useRef(null);
+  const lastHomeTapRef = useRef(0);
+  const swipeBackRef = useRef(null);
+  const [swipeBackOffset, setSwipeBackOffset] = useState(0);
+
+  const blurActiveElement = () => {
+    if (
+      typeof document !== 'undefined' &&
+      document.activeElement &&
+      typeof document.activeElement.blur === 'function'
+    ) {
+      document.activeElement.blur();
+    }
+  };
+
+  const getCurrentBackAction = () => {
+    if (customBackActionRef.current) {
+      return customBackActionRef.current;
+    }
+
+    if (activeTab === 'home') {
+      if (homeScreen === 'dateDetail') {
+        return () => {
+          setHomeScreen('calendar');
+          window.scrollTo({ top: 0 });
+        };
+      }
+      if (homeScreen === 'exercisePicker') {
+        return () => {
+          setHomeScreen('dateDetail');
+          window.scrollTo({ top: 0 });
+        };
+      }
+      if (homeScreen === 'addExercise') {
+        return () => {
+          setHomeScreen('exercisePicker');
+          window.scrollTo({ top: 0 });
+        };
+      }
+      return null;
+    }
+
+    if (activeTab === 'analysis') {
+      if (analysisSubScreen === 'monthlyMemos') {
+        return handleBackFromMonthlyMemos;
+      }
+      return null;
+    }
+
+    if (activeTab === 'settings') {
+      if (settingsScreen === 'main') return null;
+      if (settingsScreen === 'displayMode') {
+        return () => {
+          setSettingsScreen('display');
+          window.scrollTo({ top: 0 });
+        };
+      }
+      if (settingsScreen === 'calendarWeekStart') {
+        return () => {
+          setSettingsScreen('calendar');
+          window.scrollTo({ top: 0 });
+        };
+      }
+      return () => {
+        setSettingsScreen('main');
+        window.scrollTo({ top: 0 });
+      };
+    }
+
+    return null;
+  };
+
+  const isInsideHorizontalScrollable = (target, stopAt) => {
+    let el = target;
+    while (el && el !== stopAt && el !== document.body) {
+      if (el instanceof HTMLElement) {
+        const style = window.getComputedStyle(el);
+        const overflowX = style.overflowX;
+        if (
+          (overflowX === 'auto' || overflowX === 'scroll') &&
+          el.scrollWidth > el.clientWidth + 1 &&
+          el.scrollLeft > 1
+        ) {
+          return true;
+        }
+      }
+      el = el.parentElement;
+    }
+    return false;
+  };
+
+  const handleSwipeTouchStart = (e) => {
+    if (e.touches.length !== 1) {
+      swipeBackRef.current = null;
+      setSwipeBackOffset(0);
+      return;
+    }
+    if (typeof document !== 'undefined' && document.querySelector('.fixed.inset-0.z-50')) {
+      return;
+    }
+    const backAction = getCurrentBackAction();
+    if (!backAction) return;
+
+    const target = e.target;
+    if (target instanceof HTMLElement) {
+      if (target.closest('input, textarea, select, [data-no-swipe-back]')) return;
+      if (target.closest('button[aria-label*="순서 이동"]')) return;
+      if (isInsideHorizontalScrollable(target, e.currentTarget)) return;
+    }
+
+    const touch = e.touches[0];
+    swipeBackRef.current = {
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startTime: Date.now(),
+      locked: null,
+      dx: 0,
+    };
+  };
+
+  const handleSwipeTouchMove = (e) => {
+    const state = swipeBackRef.current;
+    if (!state) return;
+    if (e.touches.length !== 1) {
+      swipeBackRef.current = null;
+      setSwipeBackOffset(0);
+      return;
+    }
+
+    const touch = e.touches[0];
+    const dx = touch.clientX - state.startX;
+    const dy = touch.clientY - state.startY;
+
+    if (state.locked === null) {
+      if (Math.hypot(dx, dy) < 12) return;
+      if (dx > 0 && dx > Math.abs(dy) * 1.4) {
+        state.locked = 'back';
+      } else {
+        state.locked = 'cancel';
+        swipeBackRef.current = null;
+        setSwipeBackOffset(0);
+        return;
+      }
+    }
+
+    if (state.locked === 'back') {
+      state.dx = dx;
+      setSwipeBackOffset(Math.max(0, Math.min(dx, 120)));
+    }
+  };
+
+  const handleSwipeTouchEnd = () => {
+    const state = swipeBackRef.current;
+    swipeBackRef.current = null;
+    setSwipeBackOffset(0);
+    if (!state || state.locked !== 'back') return;
+
+    const elapsed = Math.max(1, Date.now() - state.startTime);
+    const velocity = state.dx / elapsed;
+    if (state.dx >= 75 || (state.dx >= 45 && velocity >= 0.35)) {
+      const backAction = getCurrentBackAction();
+      if (backAction) {
+        blurActiveElement();
+        backAction();
+      }
+    }
+  };
+
+  const handleSwipeTouchCancel = () => {
+    swipeBackRef.current = null;
+    setSwipeBackOffset(0);
+  };
+
+  const handleHomeTabClick = () => {
+    const now = Date.now();
+    const isAlreadyHome = activeTab === 'home';
+    const isDoubleTap = now - lastHomeTapRef.current <= 600;
+
+    if (isAlreadyHome && homeScreen !== 'calendar') {
+      if (isDoubleTap) {
+        activeSaveDraftRef.current?.();
+        blurActiveElement();
+        setHomeScreen('calendar');
+        lastHomeTapRef.current = 0;
+        window.scrollTo({ top: 0 });
+      } else {
+        lastHomeTapRef.current = now;
+      }
+      return;
+    }
+
+    if (!isAlreadyHome) {
+      activeSaveDraftRef.current?.();
+      blurActiveElement();
+      setActiveTab('home');
+      setAnalysisWorkoutView(null);
+      setAnalysisCardioView(null);
+      lastHomeTapRef.current = now;
+      window.scrollTo({ top: 0 });
+      return;
+    }
+
+    lastHomeTapRef.current = now;
+    window.scrollTo({ top: 0 });
+  };
+
   return (
     <AppErrorBoundary>
       <div className={`min-h-screen bg-[#EFEEE9] text-stone-900 ${isDark ? 'wt-dark' : ''}`}>
@@ -668,7 +876,13 @@ export default function App() {
           .wt-dark .active\\:text-stone-900:active { color: #F5F5F4; }
         `}</style>
 
-        <div className="max-w-md mx-auto min-h-screen bg-[#FAF9F6] shadow-sm relative">
+        <div
+          className="max-w-md mx-auto min-h-screen bg-[#FAF9F6] shadow-sm relative"
+          onTouchStart={handleSwipeTouchStart}
+          onTouchMove={handleSwipeTouchMove}
+          onTouchEnd={handleSwipeTouchEnd}
+          onTouchCancel={handleSwipeTouchCancel}
+        >
           {activeTab === 'settings' ? (
             <SettingsView
               screen={settingsScreen}
@@ -727,6 +941,7 @@ export default function App() {
                 onUpdatePreset={handleUpdatePreset}
                 onDeletePreset={handleDeletePreset}
                 onApplyPresetToDays={handleApplyPresetToDays}
+                backActionRef={customBackActionRef}
               />
             ) : (
               <RoutineView
@@ -773,6 +988,8 @@ export default function App() {
                 onBack={handleBackFromAnalysisLog}
                 onSaveExerciseDaySets={handleSaveExerciseDaySets}
                 onSavePinnedMemo={handleSavePinnedMemo}
+                backActionRef={customBackActionRef}
+                saveDraftRef={activeSaveDraftRef}
               />
             ) : analysisCardioView && activeAnalysisCardioExercise ? (
               <CardioLogView
@@ -799,6 +1016,8 @@ export default function App() {
                 onSaveCardioLog={handleSaveCardioLog}
                 onSavePinnedMemo={handleSaveCardioPinnedMemo}
                 onUpdateFieldPrefs={handleUpdateCardioFieldPrefs}
+                backActionRef={customBackActionRef}
+                saveDraftRef={activeSaveDraftRef}
               />
             ) : analysisSubScreen === 'monthlyMemos' ? (
               <MonthlyMemoView
@@ -1021,6 +1240,8 @@ export default function App() {
                   }}
                   onSaveExerciseDaySets={handleSaveExerciseDaySets}
                   onSavePinnedMemo={handleSavePinnedMemo}
+                  backActionRef={customBackActionRef}
+                  saveDraftRef={activeSaveDraftRef}
                 />
               )}
 
@@ -1048,9 +1269,29 @@ export default function App() {
                   onSaveCardioLog={handleSaveCardioLog}
                   onSavePinnedMemo={handleSaveCardioPinnedMemo}
                   onUpdateFieldPrefs={handleUpdateCardioFieldPrefs}
+                  backActionRef={customBackActionRef}
+                  saveDraftRef={activeSaveDraftRef}
                 />
               )}
             </>
+          )}
+
+          {swipeBackOffset > 0 && (
+            <div className="fixed inset-y-0 left-1/2 -translate-x-1/2 w-full max-w-md pointer-events-none z-40">
+              <div
+                className={`absolute top-1/2 -left-1 w-9 h-9 rounded-full border shadow-md flex items-center justify-center transition-colors ${
+                  swipeBackOffset >= 75
+                    ? 'bg-stone-900 border-stone-900 text-white'
+                    : 'bg-white border-stone-200 text-stone-600'
+                }`}
+                style={{
+                  transform: `translate3d(${Math.min(swipeBackOffset * 0.45, 36)}px, -50%, 0)`,
+                  opacity: Math.min(1, swipeBackOffset / 40),
+                }}
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </div>
+            </div>
           )}
 
           {toast && (
@@ -1083,12 +1324,7 @@ export default function App() {
             <div className="grid grid-cols-4 h-16">
               <button
                 type="button"
-                onClick={() => {
-                  setActiveTab('home');
-                  setAnalysisWorkoutView(null);
-                  setAnalysisCardioView(null);
-                  window.scrollTo({ top: 0 });
-                }}
+                onClick={handleHomeTabClick}
                 className={`flex flex-col items-center justify-center gap-1 transition-colors ${
                   activeTab === 'home' ? 'text-stone-900' : 'text-stone-400'
                 }`}
@@ -1105,6 +1341,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
+                  lastHomeTapRef.current = 0;
+                  activeSaveDraftRef.current?.();
                   if (activeTab === 'routine') {
                     setRoutineScreen('main');
                   } else {
@@ -1132,6 +1370,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
+                  lastHomeTapRef.current = 0;
+                  activeSaveDraftRef.current?.();
                   if (activeTab === 'analysis') {
                     setAnalysisWorkoutView(null);
                     setAnalysisCardioView(null);
@@ -1162,6 +1402,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
+                  lastHomeTapRef.current = 0;
+                  activeSaveDraftRef.current?.();
                   if (activeTab === 'settings') {
                     setSettingsScreen('main');
                   } else {

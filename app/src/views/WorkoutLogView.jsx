@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { ChevronDown, Plus, Trophy, Trash2, MessageSquare, ArrowLeft, Pin } from 'lucide-react';
 import {
   formatKoreanDate,
@@ -26,6 +26,8 @@ export default function WorkoutLogView({
   onBack,
   onSaveExerciseDaySets,
   onSavePinnedMemo,
+  backActionRef,
+  saveDraftRef,
 }) {
   const eqStyle = getEquipmentStyle(exercise.equipment, equipmentColors, isDark);
 
@@ -138,11 +140,24 @@ export default function WorkoutLogView({
     setRows((prev) => prev.filter((r) => r.id !== rowId));
   };
 
-  const handleSaveAndBack = () => {
+  const saveCurrentDraft = useCallback(() => {
     onSaveExerciseDaySets(dateKey, exercise.id, buildValidSets());
     onSavePinnedMemo(exercise.id, draftPinnedMemo);
+  }, [onSaveExerciseDaySets, dateKey, exercise.id, buildValidSets, onSavePinnedMemo, draftPinnedMemo]);
+
+  const handleSaveAndBack = useCallback(() => {
+    saveCurrentDraft();
     onBack();
-  };
+  }, [saveCurrentDraft, onBack]);
+
+  useEffect(() => {
+    if (saveDraftRef) saveDraftRef.current = saveCurrentDraft;
+    if (backActionRef) backActionRef.current = handleSaveAndBack;
+    return () => {
+      if (saveDraftRef && saveDraftRef.current === saveCurrentDraft) saveDraftRef.current = null;
+      if (backActionRef && backActionRef.current === handleSaveAndBack) backActionRef.current = null;
+    };
+  }, [saveDraftRef, backActionRef, saveCurrentDraft, handleSaveAndBack]);
 
   const hasPinnedContent = Boolean(draftPinnedMemo && draftPinnedMemo.trim());
 

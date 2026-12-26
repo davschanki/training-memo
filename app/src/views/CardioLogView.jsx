@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { ChevronDown, Plus, Trophy, X, MessageSquare, ArrowLeft, Pin } from 'lucide-react';
 import { CARDIO_FIELDS, DEFAULT_CARDIO_FIELD_PREFS } from '../constants/tokens';
 import {
@@ -30,6 +30,8 @@ export default function CardioLogView({
   onSaveCardioLog,
   onSavePinnedMemo,
   onUpdateFieldPrefs,
+  backActionRef,
+  saveDraftRef,
 }) {
   const cardioStyle = getCardioStyle(cardioColor, isDark);
 
@@ -85,7 +87,7 @@ export default function CardioLogView({
     });
   };
 
-  const handleSaveAndBack = () => {
+  const saveCurrentDraft = useCallback(() => {
     const durMins = enabledFields.duration ? combineDuration(hoursStr, minutesStr) : null;
     const dist =
       enabledFields.distance && distanceStr !== '' && Number(distanceStr) > 0
@@ -116,8 +118,36 @@ export default function CardioLogView({
         memo: trimmedMemo,
       });
     }
+  }, [
+    enabledFields,
+    hoursStr,
+    minutesStr,
+    distanceStr,
+    avgHrStr,
+    caloriesStr,
+    memo,
+    onUpdateFieldPrefs,
+    exercise.id,
+    onSavePinnedMemo,
+    draftPinnedMemo,
+    existingLog,
+    onSaveCardioLog,
+    dateKey,
+  ]);
+
+  const handleSaveAndBack = useCallback(() => {
+    saveCurrentDraft();
     onBack();
-  };
+  }, [saveCurrentDraft, onBack]);
+
+  useEffect(() => {
+    if (saveDraftRef) saveDraftRef.current = saveCurrentDraft;
+    if (backActionRef) backActionRef.current = handleSaveAndBack;
+    return () => {
+      if (saveDraftRef && saveDraftRef.current === saveCurrentDraft) saveDraftRef.current = null;
+      if (backActionRef && backActionRef.current === handleSaveAndBack) backActionRef.current = null;
+    };
+  }, [saveDraftRef, backActionRef, saveCurrentDraft, handleSaveAndBack]);
 
   const excludedFields = CARDIO_FIELDS.filter((f) => !enabledFields[f.key]);
   const hasPinnedContent = Boolean(draftPinnedMemo && draftPinnedMemo.trim());

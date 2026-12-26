@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ChevronDown, ChevronUp, Plus, Trash2, ArrowLeft, Pencil } from 'lucide-react';
 import { EQUIPMENT_META, WEEKDAY_LABELS } from '../constants/tokens';
 import {
@@ -25,6 +25,7 @@ export default function SavedRoutinesView({
   onUpdatePreset,
   onDeletePreset,
   onApplyPresetToDays,
+  backActionRef,
 }) {
   const orderedDows = useMemo(() => getOrderedWeekdays(weekStartDay), [weekStartDay]);
   const cardioStyle = getCardioStyle(cardioColor, isDark);
@@ -36,6 +37,22 @@ export default function SavedRoutinesView({
   const [applyTarget, setApplyTarget] = useState(null);
   const [selectedApplyDows, setSelectedApplyDows] = useState([]);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
+
+  useEffect(() => {
+    if (!backActionRef) return undefined;
+    const handleBack = () => {
+      if (editingPresetId !== null) {
+        setEditingPresetId(null);
+        window.scrollTo({ top: 0 });
+      } else {
+        onBack();
+      }
+    };
+    backActionRef.current = handleBack;
+    return () => {
+      if (backActionRef.current === handleBack) backActionRef.current = null;
+    };
+  }, [backActionRef, editingPresetId, onBack]);
 
   const exerciseMap = useMemo(() => {
     const map = {};

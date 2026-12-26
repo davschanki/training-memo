@@ -331,7 +331,7 @@ export default function HomeCalendarView({
             <div>
               {todaySummary.strengthItems.length > 0 && (
                 <div>
-                  <div className="px-3.5 py-1.5 bg-[#FAF9F6] border-b border-stone-100 text-[10px] font-bold text-stone-400">
+                  <div className="px-3.5 py-1 bg-white border-b border-stone-100 text-[10px] leading-none font-bold text-stone-400">
                     근력
                   </div>
                   <div className="divide-y divide-stone-100">
@@ -397,7 +397,7 @@ export default function HomeCalendarView({
 
               {todaySummary.cardioItems.length > 0 && (
                 <div className={todaySummary.strengthItems.length > 0 ? 'border-t border-stone-100' : ''}>
-                  <div className="px-3.5 py-1.5 bg-[#FAF9F6] border-b border-stone-100 text-[10px] font-bold text-stone-400">
+                  <div className="px-3.5 py-1 bg-white border-b border-stone-100 text-[10px] leading-none font-bold text-stone-400">
                     유산소
                   </div>
                   <div className="divide-y divide-stone-100">

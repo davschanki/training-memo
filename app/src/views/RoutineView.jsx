@@ -569,7 +569,7 @@ export default function RoutineView({
                               onPointerDown={(e) => startHandleDrag(e, dow, it.id, ids)}
                               onContextMenu={(e) => e.preventDefault()}
                               style={{ touchAction: 'none' }}
-                              className="p-1 -ml-1 rounded-lg flex items-center justify-center text-stone-400 active:text-stone-900 active:bg-stone-100 cursor-grab active:cursor-grabbing shrink-0"
+                              className="group p-1 -ml-1 rounded-lg flex items-center justify-center text-stone-400 active:text-stone-900 active:bg-stone-100 cursor-grab active:cursor-grabbing shrink-0"
                             >
                               <svg
                                 viewBox="0 0 24 24"
@@ -578,7 +578,9 @@ export default function RoutineView({
                                 strokeWidth="2"
                                 strokeLinecap="round"
                                 aria-hidden="true"
-                                className="w-4 h-4"
+                                className={`w-4 h-4 transition-opacity ${
+                                  isBeingDragged ? 'opacity-100' : 'opacity-45 group-active:opacity-100'
+                                }`}
                               >
                                 <line x1="5" y1="5" x2="19" y2="5" />
                                 <line x1="5" y1="12" x2="19" y2="12" />
