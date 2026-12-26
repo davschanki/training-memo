@@ -8,7 +8,7 @@ import {
   getCardioStyle,
   getOrderedWeekdays,
 } from '../utils/workoutUtils';
-import { ConfirmModal } from '../components/CommonComponents';
+import { ConfirmModal, HorizontalSwipeRow } from '../components/CommonComponents';
 import RoutineItemModal from '../components/RoutineItemModal';
 
 export default function RoutineView({
@@ -439,51 +439,77 @@ export default function RoutineView({
       </header>
 
       {/* 상단 미니 요일 바 (현재 보고 있거나 편집 중인 요일 테두리 표시) */}
-      <div className="mx-4 mb-3 bg-white rounded-2xl border border-stone-200 shadow-sm p-1.5">
-        <div className="grid grid-cols-7 gap-1">
-          {orderedDows.map((dow) => {
-            const dots = getDayDots(dow);
-            const isFocused = focusedDow === dow;
-            return (
-              <button
-                key={dow}
-                type="button"
-                onClick={() => scrollToDay(dow)}
-                aria-current={isFocused ? 'true' : undefined}
-                className={`py-2 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors active:bg-stone-100 border ${
-                  isFocused
-                    ? 'border-stone-800 bg-stone-50/80'
-                    : 'border-transparent'
-                }`}
-              >
-                <span
-                  className={`text-xs ${
-                    dow === 0
-                      ? 'text-rose-500 font-semibold'
-                      : dow === 6
-                      ? 'text-blue-500 font-semibold'
-                      : isFocused
-                      ? 'text-stone-900 font-bold'
-                      : 'text-stone-600 font-medium'
+      <div className="mx-4 mb-3 bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+        <div className="p-1.5">
+          <div className="grid grid-cols-7 gap-1">
+            {orderedDows.map((dow) => {
+              const dots = getDayDots(dow);
+              const isFocused = focusedDow === dow;
+              return (
+                <button
+                  key={dow}
+                  type="button"
+                  onClick={() => scrollToDay(dow)}
+                  aria-current={isFocused ? 'true' : undefined}
+                  className={`py-2 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors active:bg-stone-100 border ${
+                    isFocused
+                      ? 'border-stone-800 bg-stone-50/80'
+                      : 'border-transparent'
                   }`}
                 >
-                  {WEEKDAY_LABELS[dow]}
-                </span>
-                <div className="flex items-center justify-center gap-0.5 h-2 flex-wrap max-w-[26px]">
-                  {dots.slice(0, 3).map((d) => (
-                    <span
-                      key={d.key}
-                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                      style={{ backgroundColor: d.hex }}
-                    />
-                  ))}
-                  {dots.length > 3 && (
-                    <span className="text-[7px] leading-none text-stone-400 font-bold">+</span>
-                  )}
-                </div>
-              </button>
-            );
-          })}
+                  <span
+                    className={`text-xs ${
+                      dow === 0
+                        ? 'text-rose-500 font-semibold'
+                        : dow === 6
+                        ? 'text-blue-500 font-semibold'
+                        : isFocused
+                        ? 'text-stone-900 font-bold'
+                        : 'text-stone-600 font-medium'
+                    }`}
+                  >
+                    {WEEKDAY_LABELS[dow]}
+                  </span>
+                  <div className="flex items-center justify-center gap-0.5 h-2 flex-wrap max-w-[26px]">
+                    {dots.slice(0, 3).map((d) => (
+                      <span
+                        key={d.key}
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: d.hex }}
+                      />
+                    ))}
+                    {dots.length > 3 && (
+                      <span className="text-[7px] leading-none text-stone-400 font-bold">+</span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="px-3 py-2 border-t border-stone-100 bg-[#FAF9F6]/70">
+          <HorizontalSwipeRow innerClassName="gap-2">
+            {bodyParts.map((part) => (
+              <div
+                key={part}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-stone-200/80 text-[11px] font-medium text-stone-600 shrink-0"
+              >
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: getBodyPartHexColor(part, bodyPartColors) }}
+                />
+                <span>{part}</span>
+              </div>
+            ))}
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-stone-200/80 text-[11px] font-medium text-stone-600 shrink-0">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: cardioStyle.dotHex }}
+              />
+              <span>유산소</span>
+            </div>
+          </HorizontalSwipeRow>
         </div>
       </div>
 
