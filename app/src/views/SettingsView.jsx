@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   ChevronRight,
   Plus,
@@ -10,6 +10,10 @@ import {
   Sun,
   Moon,
   RotateCcw,
+  Database,
+  Download,
+  Upload,
+  X,
 } from 'lucide-react';
 import {
   PRESET_PART_COLORS,
@@ -18,6 +22,7 @@ import {
   EQUIPMENT_ORDER,
 } from '../constants/tokens';
 import { getBodyPartHexColor, getEquipmentStyle, getCardioStyle } from '../utils/workoutUtils';
+import { parseAndValidateBackup } from '../utils/backupUtils';
 import {
   WorkoutModeToggle,
   EquipmentBadge,
@@ -56,15 +61,60 @@ export default function SettingsView({
   onResetCardioColor,
   hasRecords = false,
   onResetAllRecords,
+  onExportBackup,
+  onRestoreBackup,
 }) {
   const isDark = theme === 'dark';
   const cardioStyle = getCardioStyle(cardioColor, isDark);
+  const fileInputRef = useRef(null);
   const [manageMode, setManageMode] = useState('strength');
   const [pickerTarget, setPickerTarget] = useState(null);
   const [partModal, setPartModal] = useState(null);
   const [exerciseModal, setExerciseModal] = useState(null);
   const [cardioModal, setCardioModal] = useState(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [pendingImport, setPendingImport] = useState(null);
+  const [importError, setImportError] = useState('');
+
+  const handleExportClick = async () => {
+    if (isExporting) return;
+    setImportError('');
+    setIsExporting(true);
+    try {
+      await onExportBackup?.();
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleSelectBackupFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setImportError('');
+    try {
+      const text =
+        typeof file.text === 'function'
+          ? await file.text()
+          : await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result || ''));
+              reader.onerror = () => reject(new Error('파일을 읽지 못했습니다.'));
+              reader.readAsText(file, 'utf-8');
+            });
+
+      const result = parseAndValidateBackup(text);
+      if (!result.ok) {
+        setImportError(result.error);
+        return;
+      }
+      setPendingImport(result);
+    } catch {
+      setImportError('파일을 읽지 못했습니다. 다시 시도해 주세요.');
+    }
+  };
 
   const groupedExercises = useMemo(
     () =>
@@ -154,6 +204,119 @@ export default function SettingsView({
               </div>
               <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
             </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setImportError('');
+                onChangeScreen('dataManagement');
+              }}
+              className="w-full px-4 py-4 flex items-center justify-between gap-3 active:bg-stone-50 text-left"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#FAF9F6] border border-stone-200 flex items-center justify-center shrink-0">
+                  <Database className="w-4 h-4 text-stone-700" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-stone-900">데이터 관리</p>
+                  <p className="text-[11px] text-stone-400 mt-0.5">
+                    전체 기록 저장·불러오기 및 초기화
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (screen === 'dataManagement') {
+    return (
+      <div className="min-h-screen flex flex-col pb-28">
+        <header className="sticky top-0 z-20 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-stone-200/80 px-4 py-3 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setImportError('');
+              onChangeScreen('main');
+            }}
+            aria-label="설정으로 돌아가기"
+            className="p-2 -ml-2 rounded-xl text-stone-600 active:bg-stone-200/60"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <h1 className="text-base font-bold text-stone-900">데이터 관리</h1>
+        </header>
+
+        <main className="px-4 pt-4 space-y-3 flex-1">
+          {importError && (
+            <div className="px-3.5 py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 flex items-start justify-between gap-2">
+              <p className="text-xs font-medium leading-relaxed">{importError}</p>
+              <button
+                type="button"
+                onClick={() => setImportError('')}
+                aria-label="오류 안내 닫기"
+                className="p-0.5 rounded-lg text-rose-600 active:bg-rose-100 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden divide-y divide-stone-100">
+            <button
+              type="button"
+              disabled={isExporting}
+              onClick={handleExportClick}
+              className="w-full px-4 py-4 flex items-center justify-between gap-3 active:bg-stone-50 text-left disabled:opacity-50"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#FAF9F6] border border-stone-200 flex items-center justify-center shrink-0">
+                  <Download className="w-4 h-4 text-stone-700" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-stone-900">
+                    {isExporting ? '저장 준비 중...' : '전체 기록 저장'}
+                  </p>
+                  <p className="text-[11px] text-stone-400 mt-0.5">
+                    JSON 백업 파일로 내보내기·공유
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setImportError('');
+                fileInputRef.current?.click();
+              }}
+              className="w-full px-4 py-4 flex items-center justify-between gap-3 active:bg-stone-50 text-left"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#FAF9F6] border border-stone-200 flex items-center justify-center shrink-0">
+                  <Upload className="w-4 h-4 text-stone-700" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-stone-900">전체 기록 불러오기</p>
+                  <p className="text-[11px] text-stone-400 mt-0.5">
+                    저장한 JSON 백업 파일에서 복원
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
+            </button>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleSelectBackupFile}
+              className="hidden"
+            />
           </div>
 
           <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
@@ -178,7 +341,26 @@ export default function SettingsView({
               </div>
             </button>
           </div>
+
+          <p className="text-[11px] text-stone-400 px-1 leading-relaxed">
+            백업 파일에는 근력·유산소 기록, 부위·종목, 루틴, 메모 및 앱 설정이 모두 포함됩니다.
+          </p>
         </main>
+
+        {pendingImport && (
+          <ConfirmModal
+            title="전체 기록 불러오기"
+            description={`저장 시각: ${pendingImport.summary.exportedAtLabel}\n포함된 기록: 근력 ${pendingImport.summary.strengthSetCount}세트 · 유산소 ${pendingImport.summary.cardioLogCount}건\n\n현재 기기의 모든 기록과 설정이 선택한 백업 파일 내용으로 복원됩니다.`}
+            confirmLabel="불러오기"
+            danger={false}
+            onCancel={() => setPendingImport(null)}
+            onConfirm={() => {
+              const data = pendingImport.data;
+              setPendingImport(null);
+              onRestoreBackup(data);
+            }}
+          />
+        )}
 
         {showResetConfirm && (
           <ConfirmModal

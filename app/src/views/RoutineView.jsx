@@ -363,6 +363,12 @@ export default function RoutineView({
           inline: 'nearest',
         });
       }, 120);
+    } else {
+      clearPendingDrag();
+      if (dragActiveRef.current?.dow === dow) {
+        dragActiveRef.current = null;
+        setDragState(null);
+      }
     }
   };
 
@@ -569,7 +575,7 @@ export default function RoutineView({
                           ref={(el) => {
                             itemRefs.current[`${dow}_${it.id}`] = el;
                           }}
-                          className={`rounded-xl border border-stone-200/80 px-2.5 py-2 flex items-center gap-1.5 select-none transition-shadow ${
+                          className={`rounded-xl border border-stone-200/80 px-2.5 py-2 flex items-center select-none transition-shadow ${
                             isBeingDragged
                               ? 'bg-white shadow-lg ring-1 ring-stone-300 relative z-20 scale-[1.01]'
                               : 'bg-[#FAF9F6]/60'
@@ -577,35 +583,51 @@ export default function RoutineView({
                           style={{ borderLeft: `3px solid ${barHex}` }}
                         >
                           {items.length >= 2 && (
-                            <button
-                              type="button"
-                              aria-label={`${ex.name} 순서 이동`}
-                              onPointerDown={(e) => startHandleDrag(e, dow, it.id, ids)}
-                              onContextMenu={(e) => e.preventDefault()}
-                              style={{ touchAction: 'none' }}
-                              className="group p-1 -ml-1 rounded-lg flex items-center justify-center text-stone-400 active:text-stone-900 active:bg-stone-100 cursor-grab active:cursor-grabbing shrink-0"
+                            <div
+                              className={`shrink-0 overflow-hidden transition-[width,margin,opacity,transform] duration-200 ease-out ${
+                                isActionsOpen
+                                  ? 'w-6 mr-1.5 opacity-100 translate-x-0'
+                                  : 'w-0 mr-0 opacity-0 -translate-x-2 pointer-events-none'
+                              }`}
                             >
-                              <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                aria-hidden="true"
-                                className={`w-4 h-4 transition-opacity ${
-                                  isBeingDragged ? 'opacity-100' : 'opacity-45 group-active:opacity-100'
-                                }`}
+                              <button
+                                type="button"
+                                tabIndex={isActionsOpen ? 0 : -1}
+                                aria-hidden={!isActionsOpen}
+                                aria-label={`${ex.name} 순서 이동`}
+                                onPointerDown={(e) => {
+                                  if (!isActionsOpen) return;
+                                  startHandleDrag(e, dow, it.id, ids);
+                                }}
+                                onContextMenu={(e) => e.preventDefault()}
+                                style={{ touchAction: 'none' }}
+                                className="group w-6 h-6 rounded-lg flex items-center justify-center text-stone-400 active:text-stone-900 active:bg-stone-100 cursor-grab active:cursor-grabbing"
                               >
-                                <line x1="5" y1="5" x2="19" y2="5" />
-                                <line x1="5" y1="12" x2="19" y2="12" />
-                                <line x1="5" y1="19" x2="19" y2="19" />
-                              </svg>
-                            </button>
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                  strokeLinecap="round"
+                                  aria-hidden="true"
+                                  className={`w-4 h-4 transition-opacity ${
+                                    isBeingDragged ? 'opacity-100' : 'opacity-45 group-active:opacity-100'
+                                  }`}
+                                >
+                                  <line x1="5" y1="5" x2="19" y2="5" />
+                                  <line x1="5" y1="12" x2="19" y2="12" />
+                                  <line x1="5" y1="19" x2="19" y2="19" />
+                                </svg>
+                              </button>
+                            </div>
                           )}
 
                           <button
                             type="button"
-                            onPointerDown={(e) => startCardPointerDown(e, dow, it.id, ids)}
+                            onPointerDown={(e) => {
+                              if (!isActionsOpen) return;
+                              startCardPointerDown(e, dow, it.id, ids);
+                            }}
                             onContextMenu={(e) => {
                               if (dragActiveRef.current || pendingDragRef.current) e.preventDefault();
                             }}
@@ -619,7 +641,7 @@ export default function RoutineView({
                               setItemModal({ dow, mode: 'edit', index: idx, item: it });
                             }}
                             className={`flex-1 min-w-0 text-left ${
-                              items.length >= 2 ? 'cursor-grab active:cursor-grabbing' : ''
+                              isActionsOpen && items.length >= 2 ? 'cursor-grab active:cursor-grabbing' : ''
                             }`}
                           >
                             <div className="flex items-center gap-1 min-w-0">
@@ -638,19 +660,27 @@ export default function RoutineView({
                             </p>
                           </button>
 
-                          {isActionsOpen && (
+                          <div
+                            className={`shrink-0 overflow-hidden transition-[width,margin,opacity,transform] duration-200 ease-out ${
+                              isActionsOpen
+                                ? 'w-7 ml-1.5 opacity-100 translate-x-0'
+                                : 'w-0 ml-0 opacity-0 translate-x-2 pointer-events-none'
+                            }`}
+                          >
                             <button
                               type="button"
+                              tabIndex={isActionsOpen ? 0 : -1}
+                              aria-hidden={!isActionsOpen}
                               onClick={() => {
                                 setFocusedDow(dow);
                                 onDeleteDayItem(dow, it.id);
                               }}
                               aria-label="항목 삭제"
-                              className="p-1.5 rounded-lg text-stone-300 active:text-rose-500 active:bg-rose-50 shrink-0"
+                              className="w-7 h-7 rounded-lg flex items-center justify-center text-stone-300 active:text-rose-500 active:bg-rose-50"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
-                          )}
+                          </div>
                         </div>
                       );
                     })

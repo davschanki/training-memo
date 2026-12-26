@@ -29,6 +29,7 @@ import {
   generateId,
   getFieldPrefsForExercise,
 } from './utils/workoutUtils';
+import { buildBackupPayload, exportBackupFile } from './utils/backupUtils';
 import { AppErrorBoundary } from './components/CommonComponents';
 import HomeCalendarView from './views/HomeCalendarView';
 import DateDetailView from './views/DateDetailView';
@@ -351,6 +352,82 @@ export default function App() {
     setAnalysisWorkoutView(null);
     setAnalysisCardioView(null);
     showToast('모든 운동 기록을 초기화했습니다.');
+  };
+
+  const handleExportBackup = async () => {
+    try {
+      const payload = buildBackupPayload({
+        bodyParts,
+        partColors: bodyPartColors,
+        equipmentColors,
+        cardioColor,
+        exercises,
+        cardioExercises,
+        sets: workoutSets,
+        cardioLogs,
+        pinnedMemos,
+        cardioPinnedMemos,
+        cardioFieldPrefs,
+        weeklyRoutines,
+        savedRoutines,
+        theme,
+        weekStartDay,
+      });
+      const result = await exportBackupFile(payload);
+      if (result.method === 'download') {
+        showToast('백업 파일을 저장했습니다.');
+      } else if (result.method === 'share') {
+        showToast('백업 파일을 내보냈습니다.');
+      }
+    } catch {
+      showToast('백업 파일 저장에 실패했습니다.');
+    }
+  };
+
+  const handleRestoreBackup = (data) => {
+    saveToStorage(STORAGE_KEYS.bodyParts, data.bodyParts);
+    saveToStorage(STORAGE_KEYS.partColors, data.partColors);
+    saveToStorage(STORAGE_KEYS.equipmentColors, data.equipmentColors);
+    saveToStorage(STORAGE_KEYS.cardioColor, data.cardioColor);
+    saveToStorage(STORAGE_KEYS.exercises, data.exercises);
+    saveToStorage(STORAGE_KEYS.cardioExercises, data.cardioExercises);
+    saveToStorage(STORAGE_KEYS.sets, data.sets);
+    saveToStorage(STORAGE_KEYS.cardioLogs, data.cardioLogs);
+    saveToStorage(STORAGE_KEYS.pinnedMemos, data.pinnedMemos);
+    saveToStorage(STORAGE_KEYS.cardioPinnedMemos, data.cardioPinnedMemos);
+    saveToStorage(STORAGE_KEYS.cardioFieldPrefs, data.cardioFieldPrefs);
+    saveToStorage(STORAGE_KEYS.weeklyRoutines, data.weeklyRoutines);
+    saveToStorage(STORAGE_KEYS.savedRoutines, data.savedRoutines);
+    saveToStorage(STORAGE_KEYS.theme, data.theme);
+    saveToStorage(STORAGE_KEYS.weekStartDay, data.weekStartDay);
+
+    setBodyParts(data.bodyParts);
+    setBodyPartColors(data.partColors);
+    setEquipmentColors(data.equipmentColors);
+    setCardioColor(data.cardioColor);
+    setExercises(data.exercises);
+    setCardioExercises(data.cardioExercises);
+    setWorkoutSets(data.sets);
+    setCardioLogs(data.cardioLogs);
+    setPinnedMemos(data.pinnedMemos);
+    setCardioPinnedMemos(data.cardioPinnedMemos);
+    setCardioFieldPrefs(data.cardioFieldPrefs);
+    setWeeklyRoutines(data.weeklyRoutines);
+    setSavedRoutines(data.savedRoutines);
+    setTheme(data.theme);
+    setWeekStartDay(data.weekStartDay);
+
+    setActiveExerciseId(null);
+    setActiveCardioId(null);
+    setActiveCardioLogId(null);
+    setAnalysisWorkoutView(null);
+    setAnalysisCardioView(null);
+    setAnalysisPart(data.bodyParts[0] || '가슴');
+    setAnalysisExerciseId('ALL');
+    setAnalysisCardioId('ALL');
+    setHomeScreen('calendar');
+
+    showToast('전체 기록을 복원했습니다.');
   };
 
   // 종목 선택 -> 요일별 루틴 불러오기 (근력: 무게/횟수 공란, 세트 수만 반영)
@@ -927,6 +1004,8 @@ export default function App() {
               onResetCardioColor={() => setCardioColor(INITIAL_CARDIO_COLOR)}
               hasRecords={workoutSets.length > 0 || cardioLogs.length > 0}
               onResetAllRecords={handleResetAllRecords}
+              onExportBackup={handleExportBackup}
+              onRestoreBackup={handleRestoreBackup}
             />
           ) : activeTab === 'routine' ? (
             routineScreen === 'saved' ? (

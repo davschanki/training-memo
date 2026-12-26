@@ -357,7 +357,7 @@ export default function HomeCalendarView({
                     }`}
                   >
                     <span
-                      className={`text-sm tabular-nums leading-none ${
+                      className={`text-xs tabular-nums leading-none ${
                         isToday
                           ? 'font-bold text-stone-900'
                           : dayOfWeek === 0

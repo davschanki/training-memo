@@ -378,10 +378,18 @@ export default function DateDetailView({
                           style={{ borderLeft: `4px solid ${eqStyle.barHex}` }}
                         >
                           <div className="min-w-0 space-y-1">
-                            <h3 className="text-base font-bold text-stone-900 truncate leading-snug">
-                              {exercise.name}
-                            </h3>
-                            <div className="flex items-center gap-1.5 flex-wrap">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <h3 className="text-base font-bold text-stone-900 truncate leading-snug">
+                                {exercise.name}
+                              </h3>
+                              <EquipmentBadge
+                                equipment={exercise.equipment}
+                                machineBrand={exercise.machineBrand}
+                                colorStyle={eqStyle}
+                                compact
+                              />
+                            </div>
+                            <div className="flex items-center gap-1.5">
                               <span
                                 className="w-2 h-2 rounded-full shrink-0"
                                 style={{ backgroundColor: partHex }}
@@ -389,12 +397,6 @@ export default function DateDetailView({
                               <span className="text-[11px] font-semibold text-stone-400">
                                 {exercise.bodyPart}
                               </span>
-                              <EquipmentBadge
-                                equipment={exercise.equipment}
-                                machineBrand={exercise.machineBrand}
-                                colorStyle={eqStyle}
-                                compact
-                              />
                             </div>
                           </div>
 
