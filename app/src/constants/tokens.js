@@ -20,6 +20,9 @@ export const STORAGE_KEYS = {
   cardioFieldPrefs: 'wt_memo_cardio_field_prefs_v1',
   weeklyRoutines: 'wt_memo_weekly_routines_v1',
   savedRoutines: 'wt_memo_saved_routines_v1',
+  bodyLogs: 'wt_memo_body_logs_v1',
+  bodyPinnedMemo: 'wt_memo_body_pinned_memo_v1',
+  bodySettings: 'wt_memo_body_settings_v1',
 };
 
 export const PRESET_PART_COLORS = [
@@ -84,6 +87,11 @@ export const INITIAL_EQUIPMENT_COLORS = {
 };
 
 export const INITIAL_CARDIO_COLOR = '#0891B2';
+export const INITIAL_BODY_BAR_COLOR = '#0D9488';
+export const DEFAULT_BODY_SETTINGS = {
+  baseBmr: null,
+  barColor: INITIAL_BODY_BAR_COLOR,
+};
 export const CARDIO_BASE_META = {
   key: 'cardio',
   label: '유산소',

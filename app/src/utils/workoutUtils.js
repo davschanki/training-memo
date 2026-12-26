@@ -127,6 +127,59 @@ export function isCardioLogRecorded(log) {
   );
 }
 
+export function formatKoreanDateNoPadWithDay(dateKey) {
+  if (!dateKey) return '';
+  const [y, m, d] = dateKey.split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const dateObj = new Date(y, m - 1, d);
+  return `${y}년 ${m}월 ${d}일 (${WEEKDAY_LABELS[dateObj.getDay()]})`;
+}
+
+export function isBodyLogRecorded(log) {
+  if (!log || typeof log !== 'object') return false;
+  const numericFields = ['weight', 'waist', 'hrv', 'intakeKcal', 'proteinG', 'activeKcal'];
+  const hasMetric = numericFields.some(
+    (key) =>
+      log[key] !== null &&
+      log[key] !== undefined &&
+      log[key] !== '' &&
+      Number.isFinite(Number(log[key]))
+  );
+  const hasMemo = Boolean(typeof log.memo === 'string' && log.memo.trim());
+  return hasMetric || hasMemo;
+}
+
+export function computeBodyMetrics(log, fallbackBaseBmr = null) {
+  const toFiniteOrNull = (val) => {
+    if (val === null || val === undefined || val === '') return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const snapshotBmr = toFiniteOrNull(log?.bmrSnapshot);
+  const fallbackBmr = toFiniteOrNull(fallbackBaseBmr);
+  const effectiveBmr = snapshotBmr !== null ? snapshotBmr : fallbackBmr;
+  const isSnapshot = snapshotBmr !== null;
+
+  const intakeKcal = toFiniteOrNull(log?.intakeKcal);
+  const activeKcal = toFiniteOrNull(log?.activeKcal);
+  const tef = intakeKcal !== null ? Math.round(intakeKcal * 0.1) : null;
+  const bmrPlusTef = effectiveBmr !== null && tef !== null ? effectiveBmr + tef : null;
+  const totalBurn = bmrPlusTef !== null && activeKcal !== null ? bmrPlusTef + activeKcal : null;
+  const deficit = totalBurn !== null && intakeKcal !== null ? totalBurn - intakeKcal : null;
+
+  return {
+    effectiveBmr,
+    isSnapshot,
+    intakeKcal,
+    activeKcal,
+    tef,
+    bmrPlusTef,
+    totalBurn,
+    deficit,
+  };
+}
+
 export function formatNumber(num, decimals = 0) {
   if (!Number.isFinite(num)) return '-';
   return num.toLocaleString('ko-KR', {

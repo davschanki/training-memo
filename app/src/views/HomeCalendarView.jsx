@@ -1,14 +1,21 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { WEEKDAY_LABELS } from '../constants/tokens';
+import {
+  WEEKDAY_LABELS,
+  INITIAL_BODY_BAR_COLOR,
+  DEFAULT_BODY_SETTINGS,
+} from '../constants/tokens';
 import {
   formatDuration,
   isSetRecorded,
+  isBodyLogRecorded,
+  computeBodyMetrics,
   getBodyPartHexColor,
   getEquipmentStyle,
   getCardioStyle,
   formatWeightDisplay,
   formatCardioMetricsList,
+  formatNumber,
 } from '../utils/workoutUtils';
 import { HorizontalSwipeRow, EquipmentBadge } from '../components/CommonComponents';
 
@@ -30,14 +37,18 @@ export default function HomeCalendarView({
   cardioExercises,
   workoutSets,
   cardioLogs,
+  bodyLogs = {},
+  bodySettings = DEFAULT_BODY_SETTINGS,
   onSelectDate,
   onAddToday,
+  onOpenTodayBodyLog,
   onOpenExerciseFromToday,
   onOpenCardioFromToday,
 }) {
   const year = currentMonth.getFullYear();
   const month = currentMonth.getMonth();
   const cardioStyle = getCardioStyle(cardioColor, isDark);
+  const bodyBarColor = bodySettings?.barColor || INITIAL_BODY_BAR_COLOR;
 
   const [calendarSwipeX, setCalendarSwipeX] = useState(0);
   const [isCalendarDragging, setIsCalendarDragging] = useState(false);
@@ -47,11 +58,25 @@ export default function HomeCalendarView({
   const monthStateRef = useRef({ year, month, onChangeMonth });
   monthStateRef.current = { year, month, onChangeMonth };
 
+  // 오늘의 기록 카드 (0: 트레이닝, 1: 신체) 좌우 스와이프 전환 상태
+  const [todayCardPage, setTodayCardPage] = useState(0);
+  const [cardSwipeX, setCardSwipeX] = useState(0);
+  const [isCardDragging, setIsCardDragging] = useState(false);
+  const cardSwipeRef = useRef(null);
+  const suppressCardClickRef = useRef(false);
+  const removeCardListenersRef = useRef(null);
+  const todayCardPageRef = useRef(todayCardPage);
+  todayCardPageRef.current = todayCardPage;
+
   useEffect(() => {
     return () => {
       if (removeCalendarListenersRef.current) {
         removeCalendarListenersRef.current();
         removeCalendarListenersRef.current = null;
+      }
+      if (removeCardListenersRef.current) {
+        removeCardListenersRef.current();
+        removeCardListenersRef.current = null;
       }
     };
   }, []);
@@ -278,6 +303,115 @@ export default function HomeCalendarView({
     };
   }, [workoutSets, cardioLogs, exerciseMap, cardioExMap, todayKey]);
 
+  const todayBodySummary = useMemo(() => {
+    const log = bodyLogs[todayKey] || null;
+    const hasBody = isBodyLogRecorded(log);
+    const metrics = computeBodyMetrics(log, bodySettings?.baseBmr ?? null);
+    return { log, hasBody, metrics };
+  }, [bodyLogs, todayKey, bodySettings?.baseBmr]);
+
+  const handleTodayCardPointerDown = (e) => {
+    e.stopPropagation();
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    if (removeCardListenersRef.current) {
+      removeCardListenersRef.current();
+      removeCardListenersRef.current = null;
+    }
+
+    cardSwipeRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: Date.now(),
+      locked: null,
+      dx: 0,
+    };
+
+    const handleMove = (ev) => {
+      const state = cardSwipeRef.current;
+      if (!state || ev.pointerId !== state.pointerId) return;
+
+      const dx = ev.clientX - state.startX;
+      const dy = ev.clientY - state.startY;
+
+      if (state.locked === null) {
+        if (Math.hypot(dx, dy) < 10) return;
+        if (Math.abs(dy) >= Math.abs(dx)) {
+          cardSwipeRef.current = null;
+          detach();
+          return;
+        }
+        state.locked = 'swipe';
+        suppressCardClickRef.current = true;
+        setIsCardDragging(true);
+      }
+
+      if (state.locked === 'swipe') {
+        state.dx = dx;
+        const page = todayCardPageRef.current;
+        const isAtEdge = (page === 0 && dx > 0) || (page === 1 && dx < 0);
+        const factor = isAtEdge ? 0.18 : 0.45;
+        setCardSwipeX(Math.max(-72, Math.min(72, dx * factor)));
+      }
+    };
+
+    const handleEnd = (ev) => {
+      const state = cardSwipeRef.current;
+      if (!state || (ev && ev.pointerId !== state.pointerId)) return;
+
+      cardSwipeRef.current = null;
+      detach();
+
+      if (state.locked === 'swipe') {
+        const elapsed = Math.max(1, Date.now() - state.startTime);
+        const velocity = state.dx / elapsed;
+        const page = todayCardPageRef.current;
+        if (page === 0 && (state.dx <= -42 || (state.dx <= -22 && velocity <= -0.28))) {
+          setTodayCardPage(1);
+        } else if (page === 1 && (state.dx >= 42 || (state.dx >= 22 && velocity >= 0.28))) {
+          setTodayCardPage(0);
+        }
+        setIsCardDragging(false);
+        setCardSwipeX(0);
+        setTimeout(() => {
+          suppressCardClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    const detach = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
+      if (removeCardListenersRef.current === detach) {
+        removeCardListenersRef.current = null;
+      }
+    };
+
+    removeCardListenersRef.current = detach;
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleEnd);
+    window.addEventListener('pointercancel', handleEnd);
+  };
+
+  const handleTodayCardClickCapture = (e) => {
+    if (suppressCardClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressCardClickRef.current = false;
+    }
+  };
+
+  const formatBodyNum = (val, unit, decimalsIfFloat = 1) => {
+    if (val === null || val === undefined || val === '' || !Number.isFinite(Number(val))) {
+      return '-';
+    }
+    const n = Number(val);
+    const decimals = n % 1 ? decimalsIfFloat : 0;
+    return `${formatNumber(n, decimals)}${unit}`;
+  };
+
   return (
     <div className="min-h-screen flex flex-col pb-28">
       <header className="px-4 pt-5 pb-3">
@@ -343,6 +477,7 @@ export default function HomeCalendarView({
                 if (!cell) return <div key={`empty_${idx}`} className="h-12" />;
                 const isToday = cell.dateKey === todayKey;
                 const dots = dateDotsMap[cell.dateKey] || [];
+                const hasBodyLog = isBodyLogRecorded(bodyLogs[cell.dateKey]);
                 const dayOfWeek = cell.dayOfWeek;
 
                 return (
@@ -350,7 +485,7 @@ export default function HomeCalendarView({
                     key={cell.dateKey}
                     type="button"
                     onClick={() => onSelectDate(cell.dateKey)}
-                    className={`h-12 rounded-xl flex flex-col items-center justify-start pt-1.5 gap-1 transition-colors active:bg-stone-100 ${
+                    className={`h-12 rounded-xl flex flex-col items-center justify-between pt-1.5 pb-1 transition-colors active:bg-stone-100 ${
                       isToday
                         ? 'border border-stone-800 bg-stone-50/80'
                         : 'border border-transparent'
@@ -370,7 +505,7 @@ export default function HomeCalendarView({
                       {cell.day}
                     </span>
 
-                    <div className="flex items-center justify-center gap-0.5 flex-wrap max-w-[34px]">
+                    <div className="flex items-center justify-center gap-0.5 flex-wrap max-w-[34px] min-h-[12px]">
                       {dots.slice(0, 4).map((d) => (
                         <span
                           key={d.key}
@@ -382,6 +517,13 @@ export default function HomeCalendarView({
                         <span className="text-[8px] leading-none text-stone-400 font-bold">+</span>
                       )}
                     </div>
+
+                    <span
+                      className={`w-5 h-[3px] rounded-full shrink-0 ${
+                        hasBodyLog ? 'opacity-100' : 'opacity-0'
+                      }`}
+                      style={hasBodyLog ? { backgroundColor: bodyBarColor } : undefined}
+                    />
                   </button>
                 );
               })}
@@ -410,160 +552,360 @@ export default function HomeCalendarView({
               />
               <span>유산소</span>
             </div>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-stone-200/80 text-[11px] font-medium text-stone-600 shrink-0">
+              <span
+                className="w-3 h-[3px] rounded-full shrink-0"
+                style={{ backgroundColor: bodyBarColor }}
+              />
+              <span>신체</span>
+            </div>
           </HorizontalSwipeRow>
         </div>
       </section>
 
-      <div className="px-4 mt-4">
+      {/* 상단 추가 버튼 50:50 분할 */}
+      <div className="px-4 mt-4 grid grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={onAddToday}
-          className="w-full py-3.5 px-4 rounded-2xl bg-stone-900 text-white text-sm font-bold shadow-sm flex items-center justify-center gap-2 active:bg-stone-800 transition-colors"
+          className="py-3.5 px-3 rounded-2xl bg-stone-900 text-white text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 active:bg-stone-800 transition-colors whitespace-nowrap"
         >
-          <Plus className="w-4 h-4" strokeWidth={2.6} />
-          <span>오늘의 트레이닝 추가</span>
+          <Plus className="w-4 h-4 shrink-0" strokeWidth={2.6} />
+          <span>트레이닝 추가</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenTodayBodyLog}
+          className="py-3.5 px-3 rounded-2xl bg-white border border-stone-200 text-stone-900 text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 active:bg-stone-50 transition-colors whitespace-nowrap"
+        >
+          <Plus className="w-4 h-4 shrink-0" strokeWidth={2.6} style={{ color: bodyBarColor }} />
+          <span>신체 기록</span>
         </button>
       </div>
 
-      {/* 컴팩트 오늘의 기록 (날짜 제거, 한 줄 요약, 근력/유산소 분리) */}
+      {/* 오늘의 기록 카드 (좌우 스와이프 & 타이틀/점 탭 전환: 트레이닝 ↔ 신체) */}
       <section className="px-4 mt-3.5">
-        <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
-          <button
-            type="button"
-            onClick={() => onSelectDate(todayKey)}
-            className="w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-2 active:bg-stone-50 transition-colors"
-          >
-            <span className="flex items-center gap-2 min-w-0">
-              <span className="text-sm font-bold text-stone-900 shrink-0">오늘의 기록</span>
-              {todaySummary.hasAny && (
-                <span className="text-[11px] text-stone-400 tabular-nums truncate">
-                  {todaySummary.summaryLine}
+        <div
+          data-no-swipe-back="true"
+          onTouchStart={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
+          onTouchEnd={(e) => e.stopPropagation()}
+          onPointerDown={handleTodayCardPointerDown}
+          onClickCapture={handleTodayCardClickCapture}
+          style={{ touchAction: 'pan-y' }}
+          className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden"
+        >
+          <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => setTodayCardPage((prev) => (prev === 0 ? 1 : 0))}
+                className="flex items-center gap-2 min-w-0 text-left active:opacity-70 transition-opacity"
+              >
+                <span className="text-sm font-bold text-stone-900 shrink-0">
+                  {todayCardPage === 0 ? '오늘의 트레이닝 기록' : '오늘의 신체 기록'}
                 </span>
-              )}
-            </span>
-          </button>
+              </button>
 
-          {!todaySummary.hasAny ? (
-            <div className="px-4 py-5 text-center">
-              <p className="text-xs text-stone-400">오늘 기록된 트레이닝이 없습니다.</p>
+              <div
+                className="inline-flex items-center gap-1.5 shrink-0"
+                role="tablist"
+                aria-label="오늘의 기록 전환"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={todayCardPage === 0}
+                  aria-label="오늘의 트레이닝 기록 보기"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setTodayCardPage(0);
+                  }}
+                  className="p-0.5 flex items-center justify-center"
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                      todayCardPage === 0 ? 'bg-stone-900' : 'bg-stone-300'
+                    }`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={todayCardPage === 1}
+                  aria-label="오늘의 신체 기록 보기"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setTodayCardPage(1);
+                  }}
+                  className="p-0.5 flex items-center justify-center"
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                      todayCardPage === 1 ? 'bg-stone-900' : 'bg-stone-300'
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
-          ) : (
-            <div>
-              {todaySummary.strengthItems.length > 0 && (
-                <div>
-                  <div className="px-3.5 pt-2 pb-0.5 bg-white text-[10px] leading-none font-bold text-stone-400">
-                    근력
-                  </div>
-                  <div className="divide-y divide-stone-100">
-                    {todaySummary.strengthItems.map(({ exercise, sets, bestSet }) => {
-                      const partHex = getBodyPartHexColor(exercise.bodyPart, bodyPartColors);
-                      const eqStyle = getEquipmentStyle(exercise.equipment, equipmentColors, isDark);
-                      const memoSets = sets.filter((s) => s.memo && s.memo.trim());
 
-                      return (
-                        <button
-                          key={exercise.id}
-                          type="button"
-                          onClick={() => onOpenExerciseFromToday(todayKey, exercise.id)}
-                          className="w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 active:bg-stone-50 transition-colors"
-                        >
-                          <span
-                            className="w-1 self-stretch rounded-full shrink-0"
-                            style={{ backgroundColor: eqStyle.barHex }}
-                          />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+            <button
+              type="button"
+              onClick={() =>
+                todayCardPage === 0 ? onSelectDate(todayKey) : onOpenTodayBodyLog?.()
+              }
+              aria-label={
+                todayCardPage === 0 ? '오늘의 트레이닝 상세 보기' : '오늘의 신체 기록 열기'
+              }
+              className="flex items-center gap-1 text-[11px] text-stone-400 active:text-stone-700 shrink-0 min-w-0 max-w-[42%]"
+            >
+              {todayCardPage === 0 && todaySummary.hasAny && (
+                <span className="tabular-nums truncate">{todaySummary.summaryLine}</span>
+              )}
+              {todayCardPage === 1 && todayBodySummary.hasBody && (
+                <span
+                  className="w-3 h-[3px] rounded-full shrink-0"
+                  style={{ backgroundColor: bodyBarColor }}
+                />
+              )}
+              <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
+            </button>
+          </div>
+
+          <div
+            style={{
+              transform: `translate3d(${cardSwipeX}px, 0, 0)`,
+              opacity: 1 - Math.min(0.35, Math.abs(cardSwipeX) / 140),
+              transition: isCardDragging
+                ? 'none'
+                : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out',
+            }}
+          >
+            {todayCardPage === 0 ? (
+              !todaySummary.hasAny ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectDate(todayKey)}
+                  className="w-full px-4 py-5 text-center active:bg-stone-50 transition-colors"
+                >
+                  <p className="text-xs text-stone-400">오늘 기록된 트레이닝이 없습니다.</p>
+                </button>
+              ) : (
+                <div>
+                  {todaySummary.strengthItems.length > 0 && (
+                    <div>
+                      <div className="px-3.5 pt-2 pb-0.5 bg-white text-[10px] leading-none font-bold text-stone-400">
+                        근력
+                      </div>
+                      <div className="divide-y divide-stone-100">
+                        {todaySummary.strengthItems.map(({ exercise, sets, bestSet }) => {
+                          const partHex = getBodyPartHexColor(exercise.bodyPart, bodyPartColors);
+                          const eqStyle = getEquipmentStyle(
+                            exercise.equipment,
+                            equipmentColors,
+                            isDark
+                          );
+                          const memoSets = sets.filter((s) => s.memo && s.memo.trim());
+
+                          return (
+                            <button
+                              key={exercise.id}
+                              type="button"
+                              onClick={() => onOpenExerciseFromToday(todayKey, exercise.id)}
+                              className="w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 active:bg-stone-50 transition-colors"
+                            >
                               <span
-                                className="w-1.5 h-1.5 rounded-full shrink-0"
-                                style={{ backgroundColor: partHex }}
+                                className="w-1 self-stretch rounded-full shrink-0"
+                                style={{ backgroundColor: eqStyle.barHex }}
                               />
-                              <span className="text-xs font-bold text-stone-900 truncate">
-                                {exercise.name}
-                              </span>
-                              <EquipmentBadge
-                                equipment={exercise.equipment}
-                                machineBrand={exercise.machineBrand}
-                                colorStyle={eqStyle}
-                                compact
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                  <span
+                                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: partHex }}
+                                  />
+                                  <span className="text-xs font-bold text-stone-900 truncate">
+                                    {exercise.name}
+                                  </span>
+                                  <EquipmentBadge
+                                    equipment={exercise.equipment}
+                                    machineBrand={exercise.machineBrand}
+                                    colorStyle={eqStyle}
+                                    compact
+                                  />
+                                </div>
+                                <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums mt-0.5">
+                                  <span className="font-semibold text-stone-700">
+                                    {sets.length}세트
+                                  </span>
+                                  {bestSet && (
+                                    <>
+                                      <span className="text-stone-300">·</span>
+                                      <span>
+                                        {formatWeightDisplay(bestSet.weight, exercise.equipment)} ×{' '}
+                                        {bestSet.reps}회
+                                      </span>
+                                    </>
+                                  )}
+                                  {memoSets.length > 0 && (
+                                    <>
+                                      <span className="text-stone-300">·</span>
+                                      <span className="text-amber-700 truncate">
+                                        {memoSets[memoSets.length - 1].memo}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                              <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {todaySummary.cardioItems.length > 0 && (
+                    <div>
+                      <div className="px-3.5 pt-2 pb-0.5 bg-white text-[10px] leading-none font-bold text-stone-400">
+                        유산소
+                      </div>
+                      <div className="divide-y divide-stone-100">
+                        {todaySummary.cardioItems.map(({ log, exercise }) => {
+                          const metrics = formatCardioMetricsList(log);
+                          const hasMemo = Boolean(log.memo && log.memo.trim());
+                          return (
+                            <button
+                              key={log.id}
+                              type="button"
+                              onClick={() => onOpenCardioFromToday(todayKey, exercise.id, log.id)}
+                              className="w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 active:bg-stone-50 transition-colors"
+                            >
+                              <span
+                                className="w-1 self-stretch rounded-full shrink-0"
+                                style={{ backgroundColor: cardioStyle.barHex }}
                               />
-                            </div>
-                            <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums mt-0.5">
-                              <span className="font-semibold text-stone-700">{sets.length}세트</span>
-                              {bestSet && (
-                                <>
-                                  <span className="text-stone-300">·</span>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: cardioStyle.dotHex }}
+                                  />
+                                  <span className="text-xs font-bold text-stone-900 truncate">
+                                    {exercise.name}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums mt-0.5 truncate">
                                   <span>
-                                    {formatWeightDisplay(bestSet.weight, exercise.equipment)} × {bestSet.reps}회
+                                    {metrics.length > 0 ? metrics.join(' · ') : '기록 미입력'}
                                   </span>
-                                </>
-                              )}
-                              {memoSets.length > 0 && (
-                                <>
-                                  <span className="text-stone-300">·</span>
-                                  <span className="text-amber-700 truncate">
-                                    {memoSets[memoSets.length - 1].memo}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                          <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
-                        </button>
-                      );
-                    })}
-                  </div>
+                                  {hasMemo && (
+                                    <>
+                                      <span className="text-stone-300">·</span>
+                                      <span className="text-amber-700 truncate">{log.memo}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                              <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
-
-              {todaySummary.cardioItems.length > 0 && (
-                <div>
-                  <div className="px-3.5 pt-2 pb-0.5 bg-white text-[10px] leading-none font-bold text-stone-400">
-                    유산소
+              )
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenTodayBodyLog}
+                className="w-full text-left active:bg-stone-50 transition-colors"
+              >
+                {!todayBodySummary.hasBody ? (
+                  <div className="px-4 py-5 text-center space-y-1">
+                    <p className="text-xs text-stone-400">오늘 기록된 신체 데이터가 없습니다.</p>
+                    <p className="text-[11px] font-medium text-stone-500">
+                      탭하여 체중 · 식단 기록하기
+                    </p>
                   </div>
-                  <div className="divide-y divide-stone-100">
-                    {todaySummary.cardioItems.map(({ log, exercise }) => {
-                      const metrics = formatCardioMetricsList(log);
-                      const hasMemo = Boolean(log.memo && log.memo.trim());
-                      return (
-                        <button
-                          key={log.id}
-                          type="button"
-                          onClick={() => onOpenCardioFromToday(todayKey, exercise.id, log.id)}
-                          className="w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 active:bg-stone-50 transition-colors"
+                ) : (
+                  <div className="px-3.5 pb-3.5 pt-0.5 space-y-2">
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[
+                        {
+                          label: '체중',
+                          value: formatBodyNum(todayBodySummary.log?.weight, 'kg', 1),
+                        },
+                        {
+                          label: '허리둘레',
+                          value: formatBodyNum(todayBodySummary.log?.waist, 'cm', 1),
+                        },
+                        {
+                          label: 'HRV',
+                          value: formatBodyNum(todayBodySummary.log?.hrv, 'ms', 0),
+                        },
+                        {
+                          label: '섭취',
+                          value: formatBodyNum(todayBodySummary.log?.intakeKcal, 'kcal', 0),
+                        },
+                        {
+                          label: '단백질',
+                          value: formatBodyNum(todayBodySummary.log?.proteinG, 'g', 0),
+                        },
+                        {
+                          label: '적자',
+                          value:
+                            todayBodySummary.metrics.deficit !== null
+                              ? `${todayBodySummary.metrics.deficit > 0 ? '+' : ''}${formatNumber(
+                                  todayBodySummary.metrics.deficit
+                                )}kcal`
+                              : '-',
+                          tone:
+                            todayBodySummary.metrics.deficit === null
+                              ? 'neutral'
+                              : todayBodySummary.metrics.deficit > 0
+                              ? 'positive'
+                              : todayBodySummary.metrics.deficit < 0
+                              ? 'negative'
+                              : 'neutral',
+                        },
+                      ].map((item) => (
+                        <div
+                          key={item.label}
+                          className="rounded-xl bg-[#FAF9F6] border border-stone-200/70 px-2.5 py-2"
                         >
-                          <span
-                            className="w-1 self-stretch rounded-full shrink-0"
-                            style={{ backgroundColor: cardioStyle.barHex }}
-                          />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span
-                                className="w-1.5 h-1.5 rounded-full shrink-0"
-                                style={{ backgroundColor: cardioStyle.dotHex }}
-                              />
-                              <span className="text-xs font-bold text-stone-900 truncate">
-                                {exercise.name}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums mt-0.5 truncate">
-                              <span>{metrics.length > 0 ? metrics.join(' · ') : '기록 미입력'}</span>
-                              {hasMemo && (
-                                <>
-                                  <span className="text-stone-300">·</span>
-                                  <span className="text-amber-700 truncate">{log.memo}</span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                          <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
-                        </button>
-                      );
-                    })}
+                          <p className="text-[10px] font-medium text-stone-400 leading-none">
+                            {item.label}
+                          </p>
+                          <p
+                            className={`text-xs font-bold tabular-nums mt-1 truncate ${
+                              item.tone === 'positive'
+                                ? 'text-emerald-600'
+                                : item.tone === 'negative'
+                                ? 'text-rose-600'
+                                : item.value === '-'
+                                ? 'text-stone-400'
+                                : 'text-stone-900'
+                            }`}
+                          >
+                            {item.value}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+
+                    {todayBodySummary.log?.memo && todayBodySummary.log.memo.trim() && (
+                      <p className="text-[11px] text-amber-700 truncate px-0.5">
+                        {todayBodySummary.log.memo.trim()}
+                      </p>
+                    )}
                   </div>
-                </div>
-              )}
-            </div>
-          )}
+                )}
+              </button>
+            )}
+          </div>
         </div>
       </section>
     </div>

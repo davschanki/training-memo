@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Calendar, BarChart2, Settings, Repeat, ArrowLeft } from 'lucide-react';
+import { Calendar, BarChart2, Settings, Repeat, ArrowLeft, Scale } from 'lucide-react';
 import {
   STORAGE_KEYS,
   PRESET_PART_COLORS,
   INITIAL_EQUIPMENT_COLORS,
   INITIAL_CARDIO_COLOR,
+  INITIAL_BODY_BAR_COLOR,
+  DEFAULT_BODY_SETTINGS,
   WEEKDAY_LABELS,
 } from './constants/tokens';
 import {
@@ -28,6 +30,7 @@ import {
   getBodyPartHexColor,
   generateId,
   getFieldPrefsForExercise,
+  isBodyLogRecorded,
 } from './utils/workoutUtils';
 import { buildBackupPayload, exportBackupFile } from './utils/backupUtils';
 import { AppErrorBoundary } from './components/CommonComponents';
@@ -37,6 +40,7 @@ import ExercisePickerView from './views/ExercisePickerView';
 import AddExerciseView from './views/AddExerciseView';
 import WorkoutLogView from './views/WorkoutLogView';
 import CardioLogView from './views/CardioLogView';
+import BodyLogView from './views/BodyLogView';
 import RoutineView from './views/RoutineView';
 import SavedRoutinesView from './views/SavedRoutinesView';
 import AnalysisView from './views/AnalysisView';
@@ -89,6 +93,31 @@ export default function App() {
   const [savedRoutines, setSavedRoutines] = useState(() =>
     loadFromStorage(STORAGE_KEYS.savedRoutines, INITIAL_SAVED_ROUTINES)
   );
+  const [bodyLogs, setBodyLogs] = useState(() => {
+    const saved = loadFromStorage(STORAGE_KEYS.bodyLogs, {});
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  });
+  const [bodyPinnedMemo, setBodyPinnedMemo] = useState(() => {
+    const saved = loadFromStorage(STORAGE_KEYS.bodyPinnedMemo, '');
+    return typeof saved === 'string' ? saved : '';
+  });
+  const [bodySettings, setBodySettings] = useState(() => {
+    const saved = loadFromStorage(STORAGE_KEYS.bodySettings, DEFAULT_BODY_SETTINGS);
+    const baseBmr =
+      saved &&
+      saved.baseBmr !== null &&
+      saved.baseBmr !== undefined &&
+      saved.baseBmr !== '' &&
+      Number.isFinite(Number(saved.baseBmr)) &&
+      Number(saved.baseBmr) > 0
+        ? Math.round(Number(saved.baseBmr))
+        : null;
+    const barColor =
+      saved && typeof saved.barColor === 'string' && saved.barColor.trim()
+        ? saved.barColor
+        : INITIAL_BODY_BAR_COLOR;
+    return { baseBmr, barColor };
+  });
   const [theme, setTheme] = useState(() =>
     loadFromStorage(STORAGE_KEYS.theme, 'light') === 'dark' ? 'dark' : 'light'
   );
@@ -99,7 +128,7 @@ export default function App() {
 
   const isDark = theme === 'dark';
 
-  // 내비게이션 상태 (홈 / 루틴 / 분석 / 설정)
+  // 내비게이션 상태 (홈 / 루틴 / 신체 / 운동분석 / 설정)
   const [activeTab, setActiveTab] = useState('home');
   const [homeScreen, setHomeScreen] = useState('calendar');
   const [pickerMode, setPickerMode] = useState('strength');
@@ -111,6 +140,8 @@ export default function App() {
     return new Date(t.getFullYear(), t.getMonth(), 1);
   });
   const [selectedDate, setSelectedDate] = useState(todayKey);
+  const [bodyTabDate, setBodyTabDate] = useState(todayKey);
+  const [homeBodyDate, setHomeBodyDate] = useState(todayKey);
   const [activeExerciseId, setActiveExerciseId] = useState(null);
   const [activeCardioId, setActiveCardioId] = useState(null);
   const [activeCardioLogId, setActiveCardioLogId] = useState(null);
@@ -157,6 +188,9 @@ export default function App() {
   useEffect(() => saveToStorage(STORAGE_KEYS.cardioFieldPrefs, cardioFieldPrefs), [cardioFieldPrefs]);
   useEffect(() => saveToStorage(STORAGE_KEYS.weeklyRoutines, weeklyRoutines), [weeklyRoutines]);
   useEffect(() => saveToStorage(STORAGE_KEYS.savedRoutines, savedRoutines), [savedRoutines]);
+  useEffect(() => saveToStorage(STORAGE_KEYS.bodyLogs, bodyLogs), [bodyLogs]);
+  useEffect(() => saveToStorage(STORAGE_KEYS.bodyPinnedMemo, bodyPinnedMemo), [bodyPinnedMemo]);
+  useEffect(() => saveToStorage(STORAGE_KEYS.bodySettings, bodySettings), [bodySettings]);
   useEffect(() => saveToStorage(STORAGE_KEYS.theme, theme), [theme]);
   useEffect(() => saveToStorage(STORAGE_KEYS.weekStartDay, weekStartDay), [weekStartDay]);
 
@@ -345,13 +379,42 @@ export default function App() {
     });
   };
 
+  // 신체 기록 / 고정 메모 / 신체 설정 저장
+  const handleSaveBodyLog = useCallback((dateKey, logOrNull) => {
+    setBodyLogs((prev) => {
+      if (!logOrNull || !isBodyLogRecorded(logOrNull)) {
+        if (!Object.prototype.hasOwnProperty.call(prev, dateKey)) return prev;
+        const next = { ...prev };
+        delete next[dateKey];
+        return next;
+      }
+      return { ...prev, [dateKey]: logOrNull };
+    });
+  }, []);
+
+  const handleSaveBodyPinnedMemo = useCallback((memoText) => {
+    setBodyPinnedMemo(memoText);
+  }, []);
+
+  const handleUpdateBodySettings = useCallback((nextSettings) => {
+    setBodySettings((prev) => ({
+      ...prev,
+      ...nextSettings,
+      barColor:
+        nextSettings?.barColor && String(nextSettings.barColor).trim()
+          ? nextSettings.barColor
+          : prev.barColor || INITIAL_BODY_BAR_COLOR,
+    }));
+  }, []);
+
   const handleResetAllRecords = () => {
     setWorkoutSets([]);
     setCardioLogs([]);
+    setBodyLogs({});
     setActiveCardioLogId(null);
     setAnalysisWorkoutView(null);
     setAnalysisCardioView(null);
-    showToast('모든 운동 기록을 초기화했습니다.');
+    showToast('모든 운동·신체 기록을 초기화했습니다.');
   };
 
   const handleExportBackup = async () => {
@@ -370,6 +433,9 @@ export default function App() {
         cardioFieldPrefs,
         weeklyRoutines,
         savedRoutines,
+        bodyLogs,
+        bodyPinnedMemo,
+        bodySettings,
         theme,
         weekStartDay,
       });
@@ -398,6 +464,9 @@ export default function App() {
     saveToStorage(STORAGE_KEYS.cardioFieldPrefs, data.cardioFieldPrefs);
     saveToStorage(STORAGE_KEYS.weeklyRoutines, data.weeklyRoutines);
     saveToStorage(STORAGE_KEYS.savedRoutines, data.savedRoutines);
+    saveToStorage(STORAGE_KEYS.bodyLogs, data.bodyLogs);
+    saveToStorage(STORAGE_KEYS.bodyPinnedMemo, data.bodyPinnedMemo);
+    saveToStorage(STORAGE_KEYS.bodySettings, data.bodySettings);
     saveToStorage(STORAGE_KEYS.theme, data.theme);
     saveToStorage(STORAGE_KEYS.weekStartDay, data.weekStartDay);
 
@@ -414,6 +483,9 @@ export default function App() {
     setCardioFieldPrefs(data.cardioFieldPrefs);
     setWeeklyRoutines(data.weeklyRoutines);
     setSavedRoutines(data.savedRoutines);
+    setBodyLogs(data.bodyLogs);
+    setBodyPinnedMemo(data.bodyPinnedMemo);
+    setBodySettings(data.bodySettings);
     setTheme(data.theme);
     setWeekStartDay(data.weekStartDay);
 
@@ -685,6 +757,12 @@ export default function App() {
           window.scrollTo({ top: 0 });
         };
       }
+      if (homeScreen === 'bodyLog') {
+        return () => {
+          setHomeScreen('calendar');
+          window.scrollTo({ top: 0 });
+        };
+      }
       return null;
     }
 
@@ -852,6 +930,15 @@ export default function App() {
     window.scrollTo({ top: 0 });
   };
 
+  const handleOpenBodySettings = () => {
+    lastHomeTapRef.current = 0;
+    activeSaveDraftRef.current?.();
+    blurActiveElement();
+    setSettingsScreen('body');
+    setActiveTab('settings');
+    window.scrollTo({ top: 0 });
+  };
+
   return (
     <AppErrorBoundary>
       <div className={`min-h-screen bg-[#EFEEE9] text-stone-900 ${isDark ? 'wt-dark' : ''}`}>
@@ -887,6 +974,7 @@ export default function App() {
           .wt-dark .bg-stone-50 { background-color: #262320; }
           .wt-dark .bg-stone-50\\/80 { background-color: rgba(41, 37, 36, 0.85); }
           .wt-dark .bg-stone-100 { background-color: #292524; }
+          .wt-dark .bg-stone-300 { background-color: #57534E; }
           .wt-dark .bg-stone-900 {
             background-color: #F5F5F4;
             color: #1C1917;
@@ -917,6 +1005,8 @@ export default function App() {
           .wt-dark .text-stone-500 { color: #A8A29E; }
           .wt-dark .text-stone-400 { color: #78716C; }
           .wt-dark .text-stone-300 { color: #57534E; }
+          .wt-dark .placeholder\\:text-stone-300::placeholder { color: #57534E; }
+          .wt-dark .placeholder\\:text-stone-400::placeholder { color: #78716C; }
 
           .wt-dark .bg-amber-50,
           .wt-dark .bg-amber-50\\/60,
@@ -936,6 +1026,11 @@ export default function App() {
           .wt-dark .text-amber-700 { color: #FCD34D; }
           .wt-dark .text-amber-600 { color: #FBBF24; }
 
+          .wt-dark .bg-emerald-50 { background-color: rgba(5, 150, 105, 0.16); }
+          .wt-dark .border-emerald-200 { border-color: rgba(5, 150, 105, 0.38); }
+          .wt-dark .text-emerald-700,
+          .wt-dark .text-emerald-600 { color: #6EE7B7; }
+
           .wt-dark .bg-rose-50 { background-color: rgba(225, 29, 72, 0.16); }
           .wt-dark .border-rose-200 { border-color: rgba(225, 29, 72, 0.38); }
           .wt-dark .text-rose-700,
@@ -945,6 +1040,7 @@ export default function App() {
           .wt-dark .ring-stone-300 { --tw-ring-color: #57534E; }
           .wt-dark .ring-offset-2 { --tw-ring-offset-color: #1C1917; }
           .wt-dark .focus\\:border-stone-900:focus { border-color: #D6D3D1; }
+          .wt-dark .focus-within\\:border-stone-900:focus-within { border-color: #D6D3D1; }
           .wt-dark .focus\\:border-stone-500:focus { border-color: #A8A29E; }
 
           .wt-dark .active\\:bg-stone-50:active,
@@ -982,6 +1078,8 @@ export default function App() {
               cardioColor={cardioColor}
               exercises={exercises}
               cardioExercises={cardioExercises}
+              bodySettings={bodySettings}
+              onUpdateBodySettings={handleUpdateBodySettings}
               onAddBodyPart={handleAddBodyPart}
               onRenameBodyPart={handleRenameBodyPart}
               onAddExerciseInSettings={handleCreateExercise}
@@ -1002,7 +1100,11 @@ export default function App() {
               }
               onUpdateCardioColor={(hex) => setCardioColor(hex)}
               onResetCardioColor={() => setCardioColor(INITIAL_CARDIO_COLOR)}
-              hasRecords={workoutSets.length > 0 || cardioLogs.length > 0}
+              hasRecords={
+                workoutSets.length > 0 ||
+                cardioLogs.length > 0 ||
+                Object.values(bodyLogs).some(isBodyLogRecorded)
+              }
               onResetAllRecords={handleResetAllRecords}
               onExportBackup={handleExportBackup}
               onRestoreBackup={handleRestoreBackup}
@@ -1054,6 +1156,20 @@ export default function App() {
                 }}
               />
             )
+          ) : activeTab === 'body' ? (
+            <BodyLogView
+              dateKey={bodyTabDate}
+              todayKey={todayKey}
+              weekStartDay={weekStartDay}
+              bodyLogs={bodyLogs}
+              bodyPinnedMemo={bodyPinnedMemo}
+              bodySettings={bodySettings}
+              onChangeDate={setBodyTabDate}
+              onSaveBodyLog={handleSaveBodyLog}
+              onSaveBodyPinnedMemo={handleSaveBodyPinnedMemo}
+              onOpenBodySettings={handleOpenBodySettings}
+              saveDraftRef={activeSaveDraftRef}
+            />
           ) : activeTab === 'analysis' ? (
             analysisWorkoutView && activeAnalysisExercise ? (
               <WorkoutLogView
@@ -1180,6 +1296,8 @@ export default function App() {
                   cardioExercises={cardioExercises}
                   workoutSets={workoutSets}
                   cardioLogs={cardioLogs}
+                  bodyLogs={bodyLogs}
+                  bodySettings={bodySettings}
                   onSelectDate={(dateKey) => {
                     setSelectedDate(dateKey);
                     setHomeScreen('dateDetail');
@@ -1188,6 +1306,11 @@ export default function App() {
                   onAddToday={() => {
                     setSelectedDate(todayKey);
                     setHomeScreen('exercisePicker');
+                    window.scrollTo({ top: 0 });
+                  }}
+                  onOpenTodayBodyLog={() => {
+                    setHomeBodyDate(todayKey);
+                    setHomeScreen('bodyLog');
                     window.scrollTo({ top: 0 });
                   }}
                   onOpenExerciseFromToday={(dateKey, exerciseId) => {
@@ -1359,6 +1482,27 @@ export default function App() {
                   saveDraftRef={activeSaveDraftRef}
                 />
               )}
+
+              {homeScreen === 'bodyLog' && (
+                <BodyLogView
+                  dateKey={homeBodyDate}
+                  todayKey={todayKey}
+                  weekStartDay={weekStartDay}
+                  bodyLogs={bodyLogs}
+                  bodyPinnedMemo={bodyPinnedMemo}
+                  bodySettings={bodySettings}
+                  onChangeDate={setHomeBodyDate}
+                  onSaveBodyLog={handleSaveBodyLog}
+                  onSaveBodyPinnedMemo={handleSaveBodyPinnedMemo}
+                  onOpenBodySettings={handleOpenBodySettings}
+                  onBack={() => {
+                    setHomeScreen('calendar');
+                    window.scrollTo({ top: 0 });
+                  }}
+                  backActionRef={customBackActionRef}
+                  saveDraftRef={activeSaveDraftRef}
+                />
+              )}
             </>
           )}
 
@@ -1405,24 +1549,28 @@ export default function App() {
             </div>
           )}
 
-          {/* 하단 고정 4탭 바 (1. 홈 / 2. 루틴 / 3. 분석 / 4. 설정) */}
+          {/* 하단 고정 5탭 바 (1. 홈 / 2. 루틴 / 3. 신체 / 4. 운동분석 / 5. 설정) */}
           <nav
             className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white/95 backdrop-blur-sm border-t border-stone-200 z-30"
             style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
           >
-            <div className="grid grid-cols-4 h-16">
+            <div className="grid grid-cols-5 h-16 px-1">
               <button
                 type="button"
                 onClick={handleHomeTabClick}
-                className={`flex flex-col items-center justify-center gap-1 transition-colors ${
+                className={`flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${
                   activeTab === 'home' ? 'text-stone-900' : 'text-stone-400'
                 }`}
               >
                 <Calendar
-                  className="w-5 h-5"
+                  className="w-[19px] h-[19px] shrink-0"
                   strokeWidth={activeTab === 'home' ? 2.4 : 1.8}
                 />
-                <span className={`text-[11px] ${activeTab === 'home' ? 'font-bold' : 'font-medium'}`}>
+                <span
+                  className={`text-[10px] leading-none whitespace-nowrap tracking-tight ${
+                    activeTab === 'home' ? 'font-bold' : 'font-medium'
+                  }`}
+                >
                   홈
                 </span>
               </button>
@@ -1432,6 +1580,7 @@ export default function App() {
                 onClick={() => {
                   lastHomeTapRef.current = 0;
                   activeSaveDraftRef.current?.();
+                  blurActiveElement();
                   if (activeTab === 'routine') {
                     setRoutineScreen('main');
                   } else {
@@ -1441,16 +1590,18 @@ export default function App() {
                   setAnalysisCardioView(null);
                   window.scrollTo({ top: 0 });
                 }}
-                className={`flex flex-col items-center justify-center gap-1 transition-colors ${
+                className={`flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${
                   activeTab === 'routine' ? 'text-stone-900' : 'text-stone-400'
                 }`}
               >
                 <Repeat
-                  className="w-5 h-5"
+                  className="w-[19px] h-[19px] shrink-0"
                   strokeWidth={activeTab === 'routine' ? 2.4 : 1.8}
                 />
                 <span
-                  className={`text-[11px] ${activeTab === 'routine' ? 'font-bold' : 'font-medium'}`}
+                  className={`text-[10px] leading-none whitespace-nowrap tracking-tight ${
+                    activeTab === 'routine' ? 'font-bold' : 'font-medium'
+                  }`}
                 >
                   루틴
                 </span>
@@ -1461,6 +1612,36 @@ export default function App() {
                 onClick={() => {
                   lastHomeTapRef.current = 0;
                   activeSaveDraftRef.current?.();
+                  blurActiveElement();
+                  setBodyTabDate(todayKey);
+                  setActiveTab('body');
+                  setAnalysisWorkoutView(null);
+                  setAnalysisCardioView(null);
+                  window.scrollTo({ top: 0 });
+                }}
+                className={`flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${
+                  activeTab === 'body' ? 'text-stone-900' : 'text-stone-400'
+                }`}
+              >
+                <Scale
+                  className="w-[19px] h-[19px] shrink-0"
+                  strokeWidth={activeTab === 'body' ? 2.4 : 1.8}
+                />
+                <span
+                  className={`text-[10px] leading-none whitespace-nowrap tracking-tight ${
+                    activeTab === 'body' ? 'font-bold' : 'font-medium'
+                  }`}
+                >
+                  신체
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  lastHomeTapRef.current = 0;
+                  activeSaveDraftRef.current?.();
+                  blurActiveElement();
                   if (activeTab === 'analysis') {
                     setAnalysisWorkoutView(null);
                     setAnalysisCardioView(null);
@@ -1473,18 +1654,20 @@ export default function App() {
                   }
                   window.scrollTo({ top: 0 });
                 }}
-                className={`flex flex-col items-center justify-center gap-1 transition-colors ${
+                className={`flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${
                   activeTab === 'analysis' ? 'text-stone-900' : 'text-stone-400'
                 }`}
               >
                 <BarChart2
-                  className="w-5 h-5"
+                  className="w-[19px] h-[19px] shrink-0"
                   strokeWidth={activeTab === 'analysis' ? 2.4 : 1.8}
                 />
                 <span
-                  className={`text-[11px] ${activeTab === 'analysis' ? 'font-bold' : 'font-medium'}`}
+                  className={`text-[10px] leading-none whitespace-nowrap tracking-tight ${
+                    activeTab === 'analysis' ? 'font-bold' : 'font-medium'
+                  }`}
                 >
-                  분석
+                  운동분석
                 </span>
               </button>
 
@@ -1493,6 +1676,7 @@ export default function App() {
                 onClick={() => {
                   lastHomeTapRef.current = 0;
                   activeSaveDraftRef.current?.();
+                  blurActiveElement();
                   if (activeTab === 'settings') {
                     setSettingsScreen('main');
                   } else {
@@ -1502,16 +1686,18 @@ export default function App() {
                   setAnalysisCardioView(null);
                   window.scrollTo({ top: 0 });
                 }}
-                className={`flex flex-col items-center justify-center gap-1 transition-colors ${
+                className={`flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${
                   activeTab === 'settings' ? 'text-stone-900' : 'text-stone-400'
                 }`}
               >
                 <Settings
-                  className="w-5 h-5"
+                  className="w-[19px] h-[19px] shrink-0"
                   strokeWidth={activeTab === 'settings' ? 2.4 : 1.8}
                 />
                 <span
-                  className={`text-[11px] ${activeTab === 'settings' ? 'font-bold' : 'font-medium'}`}
+                  className={`text-[10px] leading-none whitespace-nowrap tracking-tight ${
+                    activeTab === 'settings' ? 'font-bold' : 'font-medium'
+                  }`}
                 >
                   설정
                 </span>

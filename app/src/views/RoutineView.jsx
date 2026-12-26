@@ -546,31 +546,26 @@ export default function RoutineView({
                 className="w-[78vw] max-w-[300px] shrink-0 bg-white rounded-2xl border border-stone-200 shadow-sm flex flex-col overflow-hidden"
               >
                 <div className="px-3.5 py-3 border-b border-stone-100 bg-[#FAF9F6]/70 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <h2
-                      className={`text-sm font-bold ${
-                        dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-blue-500' : 'text-stone-900'
-                      }`}
-                    >
-                      {WEEKDAY_LABELS[dow]}요일
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleDayActions(dow)}
-                      aria-label={`${WEEKDAY_LABELS[dow]}요일 편집 메뉴 ${isActionsOpen ? '닫기' : '열기'}`}
-                      aria-expanded={isActionsOpen}
-                      className={`p-1 rounded-lg transition-colors shrink-0 ${
-                        isActionsOpen
-                          ? 'bg-stone-900 text-white'
-                          : 'text-stone-400 active:bg-stone-200/60 active:text-stone-900'
-                      }`}
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <span className="text-[11px] font-medium text-stone-400 tabular-nums shrink-0">
-                    {items.length}종목
-                  </span>
+                  <h2
+                    className={`text-sm font-bold ${
+                      dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-blue-500' : 'text-stone-900'
+                    }`}
+                  >
+                    {WEEKDAY_LABELS[dow]}요일
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleDayActions(dow)}
+                    aria-label={`${WEEKDAY_LABELS[dow]}요일 편집 메뉴 ${isActionsOpen ? '닫기' : '열기'}`}
+                    aria-expanded={isActionsOpen}
+                    className={`p-1 rounded-lg transition-colors shrink-0 ${
+                      isActionsOpen
+                        ? 'bg-stone-900 text-white'
+                        : 'text-stone-400 active:bg-stone-200/60 active:text-stone-900'
+                    }`}
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
                 </div>
 
                 <div className="flex-1 p-2.5 space-y-2 min-h-[220px]">

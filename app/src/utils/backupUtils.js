@@ -1,6 +1,12 @@
-import { INITIAL_EQUIPMENT_COLORS, INITIAL_CARDIO_COLOR } from '../constants/tokens';
+import {
+  INITIAL_EQUIPMENT_COLORS,
+  INITIAL_CARDIO_COLOR,
+  INITIAL_BODY_BAR_COLOR,
+  DEFAULT_BODY_SETTINGS,
+} from '../constants/tokens';
+import { isBodyLogRecorded } from './workoutUtils';
 
-export const BACKUP_SCHEMA_VERSION = 1;
+export const BACKUP_SCHEMA_VERSION = 2;
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -12,6 +18,12 @@ function isValidString(value) {
 
 function isValidNonEmptyString(value) {
   return typeof value === 'string' && value.trim().length > 0;
+}
+
+function normalizeOptionalNumber(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
 }
 
 export function formatBackupFilename(dateObj = new Date()) {
@@ -49,6 +61,9 @@ export function buildBackupPayload({
   cardioFieldPrefs,
   weeklyRoutines,
   savedRoutines,
+  bodyLogs,
+  bodyPinnedMemo,
+  bodySettings,
   theme,
   weekStartDay,
 }) {
@@ -70,6 +85,16 @@ export function buildBackupPayload({
       cardioFieldPrefs,
       weeklyRoutines,
       savedRoutines,
+      bodyLogs: isPlainObject(bodyLogs) ? bodyLogs : {},
+      bodyPinnedMemo: isValidString(bodyPinnedMemo) ? bodyPinnedMemo : '',
+      bodySettings: isPlainObject(bodySettings)
+        ? {
+            baseBmr: normalizeOptionalNumber(bodySettings.baseBmr),
+            barColor: isValidNonEmptyString(bodySettings.barColor)
+              ? bodySettings.barColor
+              : INITIAL_BODY_BAR_COLOR,
+          }
+        : { ...DEFAULT_BODY_SETTINGS },
       theme,
       weekStartDay,
     },
@@ -234,6 +259,50 @@ export function parseAndValidateBackup(rawText) {
     return { ok: false, error: '저장 루틴(savedRoutines) 형식이 올바르지 않습니다.' };
   }
 
+  // 신체 기록·메모·설정은 선택 항목 (기존 v1 백업 파일 호환)
+  const normalizedBodyLogs = {};
+  if (data.bodyLogs !== undefined) {
+    if (!isPlainObject(data.bodyLogs)) {
+      return { ok: false, error: '신체 기록(bodyLogs) 형식이 올바르지 않습니다.' };
+    }
+    for (const [dateKey, entry] of Object.entries(data.bodyLogs)) {
+      if (!isValidNonEmptyString(dateKey) || !isPlainObject(entry)) {
+        return { ok: false, error: '신체 기록(bodyLogs) 항목 형식이 올바르지 않습니다.' };
+      }
+      const cleaned = {
+        date: isValidNonEmptyString(entry.date) ? entry.date : dateKey,
+        weight: normalizeOptionalNumber(entry.weight),
+        waist: normalizeOptionalNumber(entry.waist),
+        hrv: normalizeOptionalNumber(entry.hrv),
+        intakeKcal: normalizeOptionalNumber(entry.intakeKcal),
+        proteinG: normalizeOptionalNumber(entry.proteinG),
+        activeKcal: normalizeOptionalNumber(entry.activeKcal),
+        bmrSnapshot: normalizeOptionalNumber(entry.bmrSnapshot),
+        memo: isValidString(entry.memo) ? entry.memo : '',
+      };
+      if (isBodyLogRecorded(cleaned)) {
+        normalizedBodyLogs[dateKey] = cleaned;
+      }
+    }
+  }
+
+  if (data.bodyPinnedMemo !== undefined && !isValidString(data.bodyPinnedMemo)) {
+    return { ok: false, error: '신체 고정 메모(bodyPinnedMemo) 형식이 올바르지 않습니다.' };
+  }
+  const normalizedBodyPinnedMemo = isValidString(data.bodyPinnedMemo) ? data.bodyPinnedMemo : '';
+
+  if (data.bodySettings !== undefined && !isPlainObject(data.bodySettings)) {
+    return { ok: false, error: '신체 설정(bodySettings) 형식이 올바르지 않습니다.' };
+  }
+  const rawBodySettings = isPlainObject(data.bodySettings) ? data.bodySettings : {};
+  const rawBaseBmr = normalizeOptionalNumber(rawBodySettings.baseBmr);
+  const normalizedBodySettings = {
+    baseBmr: rawBaseBmr !== null && rawBaseBmr > 0 ? Math.round(rawBaseBmr) : null,
+    barColor: isValidNonEmptyString(rawBodySettings.barColor)
+      ? rawBodySettings.barColor
+      : INITIAL_BODY_BAR_COLOR,
+  };
+
   const normalizedData = {
     bodyParts: data.bodyParts,
     partColors: isPlainObject(data.partColors) ? data.partColors : {},
@@ -253,6 +322,9 @@ export function parseAndValidateBackup(rawText) {
     cardioFieldPrefs: isPlainObject(data.cardioFieldPrefs) ? data.cardioFieldPrefs : {},
     weeklyRoutines: normalizedWeeklyRoutines,
     savedRoutines: data.savedRoutines,
+    bodyLogs: normalizedBodyLogs,
+    bodyPinnedMemo: normalizedBodyPinnedMemo,
+    bodySettings: normalizedBodySettings,
     theme: data.theme === 'dark' ? 'dark' : 'light',
     weekStartDay: data.weekStartDay === 0 ? 0 : 1,
   };
@@ -266,6 +338,7 @@ export function parseAndValidateBackup(rawText) {
       exportedAtLabel: formatExportedAtKorean(parsed.exportedAt),
       strengthSetCount: normalizedData.sets.length,
       cardioLogCount: normalizedData.cardioLogs.length,
+      bodyLogCount: Object.keys(normalizedData.bodyLogs).length,
       exerciseCount: normalizedData.exercises.length,
       cardioExerciseCount: normalizedData.cardioExercises.length,
       savedRoutineCount: normalizedData.savedRoutines.length,

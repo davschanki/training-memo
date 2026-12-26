@@ -14,14 +14,22 @@ import {
   Download,
   Upload,
   X,
+  Scale,
 } from 'lucide-react';
 import {
   PRESET_PART_COLORS,
   INITIAL_EQUIPMENT_COLORS,
   INITIAL_CARDIO_COLOR,
+  INITIAL_BODY_BAR_COLOR,
+  DEFAULT_BODY_SETTINGS,
   EQUIPMENT_ORDER,
 } from '../constants/tokens';
-import { getBodyPartHexColor, getEquipmentStyle, getCardioStyle } from '../utils/workoutUtils';
+import {
+  getBodyPartHexColor,
+  getEquipmentStyle,
+  getCardioStyle,
+  formatNumber,
+} from '../utils/workoutUtils';
 import { parseAndValidateBackup } from '../utils/backupUtils';
 import {
   WorkoutModeToggle,
@@ -48,6 +56,8 @@ export default function SettingsView({
   cardioColor,
   exercises,
   cardioExercises,
+  bodySettings = DEFAULT_BODY_SETTINGS,
+  onUpdateBodySettings,
   onAddBodyPart,
   onRenameBodyPart,
   onAddExerciseInSettings,
@@ -165,6 +175,31 @@ export default function SettingsView({
 
             <button
               type="button"
+              onClick={() => onChangeScreen('body')}
+              className="w-full px-4 py-4 flex items-center justify-between gap-3 active:bg-stone-50 text-left"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#FAF9F6] border border-stone-200 flex items-center justify-center shrink-0">
+                  <Scale className="w-4 h-4 text-stone-700" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-stone-900">신체 설정</p>
+                  <p className="text-[11px] text-stone-400 mt-0.5 truncate">
+                    기본 BMR {bodySettings.baseBmr ? `${formatNumber(bodySettings.baseBmr)}kcal` : '미설정'} · 캘린더 바 색상
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  className="w-4 h-1.5 rounded-full"
+                  style={{ backgroundColor: bodySettings.barColor || INITIAL_BODY_BAR_COLOR }}
+                />
+                <ChevronRight className="w-4 h-4 text-stone-300" />
+              </div>
+            </button>
+
+            <button
+              type="button"
               onClick={() => onChangeScreen('display')}
               className="w-full px-4 py-4 flex items-center justify-between gap-3 active:bg-stone-50 text-left"
             >
@@ -228,6 +263,128 @@ export default function SettingsView({
             </button>
           </div>
         </main>
+      </div>
+    );
+  }
+
+  if (screen === 'body') {
+    const currentBarColor = bodySettings.barColor || INITIAL_BODY_BAR_COLOR;
+    const isBarColorCustomized =
+      currentBarColor.toLowerCase() !== INITIAL_BODY_BAR_COLOR.toLowerCase();
+    const bmrValueStr =
+      bodySettings.baseBmr !== null && bodySettings.baseBmr !== undefined
+        ? String(bodySettings.baseBmr)
+        : '';
+
+    const handleBmrInputChange = (e) => {
+      const digits = e.target.value.replace(/[^0-9]/g, '').slice(0, 5);
+      if (digits === '') {
+        onUpdateBodySettings?.({ ...bodySettings, baseBmr: null });
+        return;
+      }
+      const parsed = parseInt(digits, 10);
+      onUpdateBodySettings?.({
+        ...bodySettings,
+        baseBmr: Number.isFinite(parsed) && parsed > 0 ? parsed : null,
+      });
+    };
+
+    return (
+      <div className="min-h-screen flex flex-col pb-28">
+        <header className="sticky top-0 z-20 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-stone-200/80 px-4 py-3 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onChangeScreen('main')}
+            aria-label="설정으로 돌아가기"
+            className="p-2 -ml-2 rounded-xl text-stone-600 active:bg-stone-200/60"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <h1 className="text-base font-bold text-stone-900">신체 설정</h1>
+        </header>
+
+        <main className="px-4 pt-4 space-y-3.5 flex-1">
+          <section className="bg-white rounded-2xl border border-stone-200 shadow-sm p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="settings-base-bmr" className="text-sm font-bold text-stone-900">
+                기본 BMR
+              </label>
+              <span className="text-[11px] text-stone-400">자동 저장</span>
+            </div>
+
+            <div className="flex items-center gap-2 bg-[#FAF9F6] border border-stone-200 rounded-xl px-3.5 py-2.5 focus-within:border-stone-900 transition-colors">
+              <input
+                id="settings-base-bmr"
+                type="text"
+                inputMode="numeric"
+                value={bmrValueStr}
+                onChange={handleBmrInputChange}
+                placeholder="예: 1700"
+                className="w-full bg-transparent text-right text-base font-bold text-stone-900 placeholder:text-stone-300 tabular-nums focus:outline-none"
+              />
+              <span className="text-xs font-semibold text-stone-400 shrink-0">kcal</span>
+            </div>
+
+            <p className="text-[11px] text-stone-400 leading-relaxed">
+              TEF는 일일 섭취 칼로리의 10%로 자동 합산됩니다.
+            </p>
+          </section>
+
+          <section className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+            <button
+              type="button"
+              onClick={() =>
+                setPickerTarget({
+                  type: 'bodyBar',
+                  key: 'bodyBar',
+                  title: '신체 기록 바 색상 변경',
+                  currentColor: currentBarColor,
+                  isCustomized: isBarColorCustomized,
+                })
+              }
+              className="w-full px-4 py-4 flex items-center justify-between gap-3 active:bg-stone-50 text-left"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className="w-6 h-6 rounded-full border border-black/10 shrink-0"
+                  style={{ backgroundColor: currentBarColor }}
+                />
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-stone-900">홈 캘린더 신체 기록 바 색상</p>
+                  <p className="text-[11px] text-stone-400 mt-0.5">
+                    신체 기록이 있는 날짜 칸 하단에 표시
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  className="w-6 h-[3px] rounded-full"
+                  style={{ backgroundColor: currentBarColor }}
+                />
+                <ChevronRight className="w-4 h-4 text-stone-300" />
+              </div>
+            </button>
+          </section>
+        </main>
+
+        {pickerTarget?.type === 'bodyBar' && (
+          <ColorPickerModal
+            title={pickerTarget.title}
+            currentColor={pickerTarget.currentColor}
+            onClose={() => setPickerTarget(null)}
+            onSave={(hex) => onUpdateBodySettings?.({ ...bodySettings, barColor: hex })}
+            onReset={
+              pickerTarget.isCustomized
+                ? () =>
+                    onUpdateBodySettings?.({
+                      ...bodySettings,
+                      barColor: INITIAL_BODY_BAR_COLOR,
+                    })
+                : undefined
+            }
+            resetLabel="기본 색상으로 복원"
+          />
+        )}
       </div>
     );
   }
@@ -334,8 +491,8 @@ export default function SettingsView({
                   <p className="text-sm font-bold text-rose-600">전체 기록 초기화</p>
                   <p className="text-[11px] text-stone-400 mt-0.5">
                     {hasRecords
-                      ? '모든 근력·유산소 운동 기록 삭제 (종목·루틴 유지)'
-                      : '초기화할 운동 기록이 없습니다'}
+                      ? '모든 근력·유산소·신체 기록 삭제 (종목·루틴·설정 유지)'
+                      : '초기화할 기록이 없습니다'}
                   </p>
                 </div>
               </div>
@@ -343,14 +500,14 @@ export default function SettingsView({
           </div>
 
           <p className="text-[11px] text-stone-400 px-1 leading-relaxed">
-            백업 파일에는 근력·유산소 기록, 부위·종목, 루틴, 메모 및 앱 설정이 모두 포함됩니다.
+            백업 파일에는 근력·유산소·신체 기록, 부위·종목, 루틴, 고정 메모 및 앱 설정이 모두 포함됩니다.
           </p>
         </main>
 
         {pendingImport && (
           <ConfirmModal
             title="전체 기록 불러오기"
-            description={`저장 시각: ${pendingImport.summary.exportedAtLabel}\n포함된 기록: 근력 ${pendingImport.summary.strengthSetCount}세트 · 유산소 ${pendingImport.summary.cardioLogCount}건\n\n현재 기기의 모든 기록과 설정이 선택한 백업 파일 내용으로 복원됩니다.`}
+            description={`저장 시각: ${pendingImport.summary.exportedAtLabel}\n포함된 기록: 근력 ${pendingImport.summary.strengthSetCount}세트 · 유산소 ${pendingImport.summary.cardioLogCount}건 · 신체 ${pendingImport.summary.bodyLogCount}일\n\n현재 기기의 모든 기록과 설정이 선택한 백업 파일 내용으로 복원됩니다.`}
             confirmLabel="불러오기"
             danger={false}
             onCancel={() => setPendingImport(null)}
@@ -365,7 +522,7 @@ export default function SettingsView({
         {showResetConfirm && (
           <ConfirmModal
             title="전체 기록 초기화"
-            description={'저장된 모든 근력·유산소 운동 기록이 삭제됩니다.\n등록한 부위·종목·루틴·설정은 유지됩니다.\n초기화 후에는 복구할 수 없습니다.'}
+            description={'저장된 모든 근력·유산소·신체 기록이 삭제됩니다.\n등록한 부위·종목·루틴·고정 메모·기본 BMR·색상 등 설정은 유지됩니다.\n초기화 후에는 복구할 수 없습니다.'}
             confirmLabel="초기화"
             danger
             onCancel={() => setShowResetConfirm(false)}
