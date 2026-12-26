@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ChevronRight, Plus, Trash2, MessageSquare, ArrowLeft } from 'lucide-react';
 import {
   formatKoreanDateWithDay,
@@ -11,6 +11,200 @@ import {
   getCardioStyle,
 } from '../utils/workoutUtils';
 import { EquipmentBadge, ConfirmModal } from '../components/CommonComponents';
+
+const SWIPE_DELETE_ACTION_WIDTH = 76;
+
+function SwipeToDeleteCard({
+  isOpen,
+  onOpenChange,
+  onBeforeSwipe,
+  onDelete,
+  deleteAriaLabel,
+  children,
+}) {
+  const [dragOffset, setDragOffset] = useState(null);
+  const dragRef = useRef(null);
+  const suppressClickRef = useRef(false);
+  const isOpenRef = useRef(isOpen);
+  const onOpenChangeRef = useRef(onOpenChange);
+  const onBeforeSwipeRef = useRef(onBeforeSwipe);
+  const removeListenersRef = useRef(null);
+
+  isOpenRef.current = isOpen;
+  onOpenChangeRef.current = onOpenChange;
+  onBeforeSwipeRef.current = onBeforeSwipe;
+
+  useEffect(() => {
+    return () => {
+      if (removeListenersRef.current) {
+        removeListenersRef.current();
+        removeListenersRef.current = null;
+      }
+    };
+  }, []);
+
+  const handlePointerDown = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    if (removeListenersRef.current) {
+      removeListenersRef.current();
+      removeListenersRef.current = null;
+    }
+
+    const baseOffset = isOpenRef.current ? -SWIPE_DELETE_ACTION_WIDTH : 0;
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: Date.now(),
+      baseOffset,
+      locked: null,
+      currentOffset: baseOffset,
+    };
+
+    const handleMove = (ev) => {
+      const state = dragRef.current;
+      if (!state || ev.pointerId !== state.pointerId) return;
+
+      const dx = ev.clientX - state.startX;
+      const dy = ev.clientY - state.startY;
+
+      if (state.locked === null) {
+        if (Math.hypot(dx, dy) < 8) return;
+        if (Math.abs(dy) >= Math.abs(dx)) {
+          dragRef.current = null;
+          detach();
+          return;
+        }
+        if (!isOpenRef.current && dx > 0) {
+          dragRef.current = null;
+          detach();
+          return;
+        }
+        state.locked = 'swipe';
+        onBeforeSwipeRef.current?.();
+        suppressClickRef.current = true;
+      }
+
+      if (state.locked === 'swipe') {
+        const raw = state.baseOffset + dx;
+        let nextOffset;
+        if (raw > 0) {
+          nextOffset = 0;
+        } else if (raw >= -SWIPE_DELETE_ACTION_WIDTH) {
+          nextOffset = raw;
+        } else {
+          nextOffset = Math.max(
+            -SWIPE_DELETE_ACTION_WIDTH - 24,
+            -SWIPE_DELETE_ACTION_WIDTH + (raw + SWIPE_DELETE_ACTION_WIDTH) * 0.25
+          );
+        }
+        state.currentOffset = nextOffset;
+        setDragOffset(nextOffset);
+      }
+    };
+
+    const handleEnd = (ev) => {
+      const state = dragRef.current;
+      if (!state || (ev && ev.pointerId !== state.pointerId)) return;
+
+      dragRef.current = null;
+      detach();
+
+      if (state.locked === 'swipe') {
+        const elapsed = Math.max(1, Date.now() - state.startTime);
+        const velocity = (state.currentOffset - state.baseOffset) / elapsed;
+        let shouldOpen;
+        if (state.baseOffset === 0) {
+          shouldOpen =
+            state.currentOffset <= -36 || (state.currentOffset <= -20 && velocity <= -0.3);
+        } else {
+          shouldOpen = !(
+            state.currentOffset >= -SWIPE_DELETE_ACTION_WIDTH + 24 ||
+            (state.currentOffset >= -SWIPE_DELETE_ACTION_WIDTH + 12 && velocity >= 0.3)
+          );
+        }
+        setDragOffset(null);
+        onOpenChangeRef.current?.(shouldOpen);
+        setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    const detach = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
+      if (removeListenersRef.current === detach) {
+        removeListenersRef.current = null;
+      }
+    };
+
+    removeListenersRef.current = detach;
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleEnd);
+    window.addEventListener('pointercancel', handleEnd);
+  };
+
+  const handleClickCapture = (e) => {
+    if (suppressClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClickRef.current = false;
+      return;
+    }
+    if (isOpenRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      onOpenChangeRef.current?.(false);
+    }
+  };
+
+  const displayOffset = dragOffset !== null ? dragOffset : isOpen ? -SWIPE_DELETE_ACTION_WIDTH : 0;
+  const isRevealed = isOpen || displayOffset < -1;
+
+  return (
+    <div
+      className="relative rounded-2xl shadow-sm overflow-hidden"
+      data-no-swipe-back={isOpen ? 'true' : undefined}
+    >
+      <div
+        className={`absolute inset-0 bg-rose-600 flex justify-end transition-opacity duration-150 ${
+          isRevealed ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            onOpenChange(false);
+            onDelete();
+          }}
+          aria-label={deleteAriaLabel}
+          tabIndex={isOpen ? 0 : -1}
+          style={{ width: `${SWIPE_DELETE_ACTION_WIDTH}px` }}
+          className="h-full flex flex-col items-center justify-center gap-1 text-white active:bg-rose-700 transition-colors shrink-0"
+        >
+          <Trash2 className="w-5 h-5" />
+          <span className="text-[11px] font-bold">삭제</span>
+        </button>
+      </div>
+
+      <div
+        onPointerDown={handlePointerDown}
+        onClickCapture={handleClickCapture}
+        style={{
+          transform: `translate3d(${displayOffset}px, 0, 0)`,
+          transition: dragOffset !== null ? 'none' : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+          touchAction: 'pan-y',
+        }}
+        className="relative z-10"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
 
 // ============================================================================
 // 2. 날짜별 상세 기록 화면 (DateDetailView)
@@ -30,12 +224,17 @@ export default function DateDetailView({
   onOpenExercisePicker,
   onOpenWorkoutLog,
   onOpenCardioLog,
-  onDeleteSet,
+  onDeleteExerciseForDate,
   onDeleteCardioLog,
   onDeleteAllForDate,
 }) {
   const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
+  const [openCardId, setOpenCardId] = useState(null);
   const cardioStyle = getCardioStyle(cardioColor, isDark);
+
+  useEffect(() => {
+    setOpenCardId(null);
+  }, [dateKey]);
 
   const dayData = useMemo(() => {
     const exerciseMap = {};
@@ -153,104 +352,107 @@ export default function DateDetailView({
                   const eqStyle = getEquipmentStyle(exercise.equipment, equipmentColors, isDark);
 
                   return (
-                    <article
+                    <SwipeToDeleteCard
                       key={exercise.id}
-                      className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden"
+                      isOpen={openCardId === exercise.id}
+                      onOpenChange={(next) =>
+                        setOpenCardId(
+                          next ? exercise.id : (prev) => (prev === exercise.id ? null : prev)
+                        )
+                      }
+                      onBeforeSwipe={() =>
+                        setOpenCardId((prev) => (prev && prev !== exercise.id ? null : prev))
+                      }
+                      onDelete={() => onDeleteExerciseForDate(dateKey, exercise.id)}
+                      deleteAriaLabel={`${exercise.name} 기록 삭제`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => onOpenWorkoutLog(exercise.id)}
-                        className="w-full text-left px-3.5 py-3 border-b border-stone-100 flex items-center justify-between gap-2 active:bg-stone-50 transition-colors"
-                        style={{ borderLeft: `4px solid ${eqStyle.barHex}` }}
-                      >
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span
-                              className="w-2 h-2 rounded-full shrink-0"
-                              style={{ backgroundColor: partHex }}
-                            />
-                            <span className="text-[11px] font-semibold text-stone-400">
-                              {exercise.bodyPart}
-                            </span>
-                            <EquipmentBadge
-                              equipment={exercise.equipment}
-                              machineBrand={exercise.machineBrand}
-                              colorStyle={eqStyle}
-                              compact
-                            />
+                      <article className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => onOpenWorkoutLog(exercise.id)}
+                          className="w-full text-left px-3.5 py-3 border-b border-stone-100 flex items-center justify-between gap-2 active:bg-stone-50 transition-colors"
+                          style={{ borderLeft: `4px solid ${eqStyle.barHex}` }}
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: partHex }}
+                              />
+                              <span className="text-[11px] font-semibold text-stone-400">
+                                {exercise.bodyPart}
+                              </span>
+                              <EquipmentBadge
+                                equipment={exercise.equipment}
+                                machineBrand={exercise.machineBrand}
+                                colorStyle={eqStyle}
+                                compact
+                              />
+                            </div>
+                            <h3 className="text-sm font-bold text-stone-900 truncate">
+                              {exercise.name}
+                            </h3>
                           </div>
-                          <h3 className="text-sm font-bold text-stone-900 truncate">
-                            {exercise.name}
-                          </h3>
-                        </div>
 
-                        <div className="flex items-center gap-1.5 text-[11px] text-stone-400 tabular-nums shrink-0">
-                          <span>{formatNumber(volume)}kg</span>
-                          <ChevronRight className="w-4 h-4 text-stone-300" />
-                        </div>
-                      </button>
+                          <div className="flex items-center gap-1.5 text-[11px] text-stone-400 tabular-nums shrink-0">
+                            <span>{formatNumber(volume)}kg</span>
+                            <ChevronRight className="w-4 h-4 text-stone-300" />
+                          </div>
+                        </button>
 
-                      <div className="px-3 py-2">
-                        <div className="grid grid-cols-[30px_1fr_42px_52px_1fr_28px] gap-1 pb-1.5 border-b border-stone-100 text-[10px] font-semibold text-stone-400 text-center">
-                          <span>세트</span>
-                          <span>무게(kg)</span>
-                          <span>횟수</span>
-                          <span>RM</span>
-                          <span className="text-left pl-1">메모</span>
-                          <span />
-                        </div>
+                        <div className="px-3 py-2">
+                          <div className="grid grid-cols-[30px_1fr_42px_52px_1fr] gap-1 pb-1.5 border-b border-stone-100 text-[10px] font-semibold text-stone-400 text-center">
+                            <span>세트</span>
+                            <span>무게(kg)</span>
+                            <span>횟수</span>
+                            <span>RM</span>
+                            <span className="text-left pl-1">메모</span>
+                          </div>
 
-                        <div className="divide-y divide-stone-100">
-                          {sets.map((s) => {
-                            const hasW = s.weight !== null && s.weight !== undefined && s.weight !== '';
-                            const hasR = s.reps !== null && s.reps !== undefined && s.reps !== '';
-                            const rm = calculate1RM(s.weight, s.reps);
-                            const hasMemo = Boolean(s.memo && s.memo.trim());
+                          <div className="divide-y divide-stone-100">
+                            {sets.map((s) => {
+                              const hasW = s.weight !== null && s.weight !== undefined && s.weight !== '';
+                              const hasR = s.reps !== null && s.reps !== undefined && s.reps !== '';
+                              const rm = calculate1RM(s.weight, s.reps);
+                              const hasMemo = Boolean(s.memo && s.memo.trim());
 
-                            return (
-                              <div key={s.id} className="py-2">
-                                <div className="grid grid-cols-[30px_1fr_42px_52px_1fr_28px] gap-1 items-center text-xs tabular-nums text-center">
-                                  <span className="font-bold text-stone-500">{s.setOrder}</span>
-                                  <span className="font-semibold text-stone-900">
-                                    {!hasW
-                                      ? '-'
-                                      : Number(s.weight) === 0 && exercise.equipment === 'bodyweight'
-                                      ? '맨몸'
-                                      : formatNumber(
-                                          Number(s.weight) || 0,
-                                          Number(s.weight) % 1 ? 1 : 0
-                                        )}
-                                  </span>
-                                  <span className="font-semibold text-stone-800">
-                                    {hasR ? s.reps : '-'}
-                                  </span>
-                                  <span className="text-stone-400">
-                                    {rm !== null ? formatNumber(rm, 1) : '-'}
-                                  </span>
-                                  <span className="text-left pl-1 text-[11px] text-stone-500 truncate">
-                                    {hasMemo ? s.memo : '-'}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => onDeleteSet(s.id)}
-                                    aria-label={`${s.setOrder}세트 삭제`}
-                                    className="p-1 rounded-lg text-stone-300 active:text-rose-500 active:bg-rose-50 flex items-center justify-center"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-
-                                {hasMemo && s.memo.trim().length > 8 && (
-                                  <div className="mt-1.5 ml-7 mr-7 px-2.5 py-1 rounded-lg bg-[#FAF9F6] border border-stone-200/70 text-[11px] text-stone-600 leading-relaxed">
-                                    {s.memo}
+                              return (
+                                <div key={s.id} className="py-2">
+                                  <div className="grid grid-cols-[30px_1fr_42px_52px_1fr] gap-1 items-center text-xs tabular-nums text-center">
+                                    <span className="font-bold text-stone-500">{s.setOrder}</span>
+                                    <span className="font-semibold text-stone-900">
+                                      {!hasW
+                                        ? '-'
+                                        : Number(s.weight) === 0 && exercise.equipment === 'bodyweight'
+                                        ? '맨몸'
+                                        : formatNumber(
+                                            Number(s.weight) || 0,
+                                            Number(s.weight) % 1 ? 1 : 0
+                                          )}
+                                    </span>
+                                    <span className="font-semibold text-stone-800">
+                                      {hasR ? s.reps : '-'}
+                                    </span>
+                                    <span className="text-stone-400">
+                                      {rm !== null ? formatNumber(rm, 1) : '-'}
+                                    </span>
+                                    <span className="text-left pl-1 text-[11px] text-stone-500 truncate">
+                                      {hasMemo ? s.memo : '-'}
+                                    </span>
                                   </div>
-                                )}
-                              </div>
-                            );
-                          })}
+
+                                  {hasMemo && s.memo.trim().length > 8 && (
+                                    <div className="mt-1.5 ml-7 mr-1 px-2.5 py-1 rounded-lg bg-[#FAF9F6] border border-stone-200/70 text-[11px] text-stone-600 leading-relaxed">
+                                      {s.memo}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
-                    </article>
+                      </article>
+                    </SwipeToDeleteCard>
                   );
                 })}
               </section>

@@ -294,35 +294,31 @@ export default function App() {
     setCardioFieldPrefs((prev) => ({ ...prev, [exerciseId]: prefs }));
   }, []);
 
-  const handleDeleteSingleSet = (setId) => {
-    const target = workoutSets.find((s) => s.id === setId);
-    if (!target) return;
+  const handleDeleteExerciseForDate = (dateKey, exerciseId) => {
+    const firstIdx = workoutSets.findIndex(
+      (s) => s.date === dateKey && s.exerciseId === exerciseId
+    );
+    if (firstIdx < 0) return;
 
-    setWorkoutSets((prev) => {
-      const remaining = prev.filter((s) => s.id !== setId);
-      const sameGroup = remaining
-        .filter((s) => s.date === target.date && s.exerciseId === target.exerciseId)
-        .sort((a, b) => a.setOrder - b.setOrder)
-        .map((s, idx) => ({ ...s, setOrder: idx + 1 }));
-      const others = remaining.filter(
-        (s) => !(s.date === target.date && s.exerciseId === target.exerciseId)
-      );
-      return [...others, ...sameGroup];
-    });
+    const removedSets = workoutSets.filter(
+      (s) => s.date === dateKey && s.exerciseId === exerciseId
+    );
+    const ex = exercises.find((e) => e.id === exerciseId);
 
-    showToast('세트 기록을 삭제했습니다.', () => {
-      setWorkoutSets((prev) => {
-        const combined = [...prev, target];
-        const sameGroup = combined
-          .filter((s) => s.date === target.date && s.exerciseId === target.exerciseId)
-          .sort((a, b) => a.setOrder - b.setOrder)
-          .map((s, idx) => ({ ...s, setOrder: idx + 1 }));
-        const others = combined.filter(
-          (s) => !(s.date === target.date && s.exerciseId === target.exerciseId)
-        );
-        return [...others, ...sameGroup];
-      });
-    });
+    setWorkoutSets((prev) =>
+      prev.filter((s) => !(s.date === dateKey && s.exerciseId === exerciseId))
+    );
+
+    showToast(
+      ex ? `"${ex.name}" 기록을 삭제했습니다.` : '운동 기록을 삭제했습니다.',
+      () => {
+        setWorkoutSets((prev) => {
+          const next = [...prev];
+          next.splice(Math.min(firstIdx, next.length), 0, ...removedSets);
+          return next;
+        });
+      }
+    );
   };
 
   const handleDeleteCardioLog = (logId) => {
@@ -1150,7 +1146,7 @@ export default function App() {
                     setHomeScreen('cardioLog');
                     window.scrollTo({ top: 0 });
                   }}
-                  onDeleteSet={handleDeleteSingleSet}
+                  onDeleteExerciseForDate={handleDeleteExerciseForDate}
                   onDeleteCardioLog={handleDeleteCardioLog}
                   onDeleteAllForDate={handleDeleteAllForDate}
                 />

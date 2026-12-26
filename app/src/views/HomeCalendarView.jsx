@@ -303,25 +303,25 @@ export default function HomeCalendarView({
       {/* 컴팩트 오늘의 기록 (날짜 제거, 한 줄 요약, 근력/유산소 분리) */}
       <section className="px-4 mt-3.5">
         <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
-          <div className="px-3.5 py-2.5 border-b border-stone-100 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <h3 className="text-xs font-bold text-stone-900 shrink-0">오늘의 기록</h3>
+          <button
+            type="button"
+            onClick={() => onSelectDate(todayKey)}
+            className="w-full text-left px-3.5 py-2.5 border-b border-stone-100 flex items-center justify-between gap-2 active:bg-stone-50 transition-colors"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <span className="text-xs font-bold text-stone-900 shrink-0">오늘의 기록</span>
               {todaySummary.hasAny && (
-                <p className="text-[11px] text-stone-400 tabular-nums truncate">
+                <span className="text-[11px] text-stone-400 tabular-nums truncate">
                   {todaySummary.summaryLine}
-                </p>
+                </span>
               )}
-            </div>
+            </span>
             {todaySummary.hasAny && (
-              <button
-                type="button"
-                onClick={() => onSelectDate(todayKey)}
-                className="text-xs font-semibold text-stone-500 px-2 py-0.5 rounded-lg active:bg-stone-100 shrink-0"
-              >
+              <span className="text-xs font-semibold text-stone-500 px-2 py-0.5 rounded-lg shrink-0">
                 보기
-              </button>
+              </span>
             )}
-          </div>
+          </button>
 
           {!todaySummary.hasAny ? (
             <div className="px-4 py-5 text-center">
@@ -331,7 +331,7 @@ export default function HomeCalendarView({
             <div>
               {todaySummary.strengthItems.length > 0 && (
                 <div>
-                  <div className="px-3.5 py-1 bg-white border-b border-stone-100 text-[10px] leading-none font-bold text-stone-400">
+                  <div className="px-3.5 pt-2 pb-0.5 bg-white text-[10px] leading-none font-bold text-stone-400">
                     근력
                   </div>
                   <div className="divide-y divide-stone-100">
@@ -396,8 +396,8 @@ export default function HomeCalendarView({
               )}
 
               {todaySummary.cardioItems.length > 0 && (
-                <div className={todaySummary.strengthItems.length > 0 ? 'border-t border-stone-100' : ''}>
-                  <div className="px-3.5 py-1 bg-white border-b border-stone-100 text-[10px] leading-none font-bold text-stone-400">
+                <div>
+                  <div className="px-3.5 pt-2 pb-0.5 bg-white text-[10px] leading-none font-bold text-stone-400">
                     유산소
                   </div>
                   <div className="divide-y divide-stone-100">
