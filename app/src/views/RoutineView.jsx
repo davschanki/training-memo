@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { EQUIPMENT_META, WEEKDAY_LABELS } from '../constants/tokens';
 import {
   formatDuration,
@@ -54,6 +54,9 @@ export default function RoutineView({
 
   // 현재 중심에 두고 보거나 편집 중인 요일 상태
   const [focusedDow, setFocusedDow] = useState(() => getOrderedWeekdays(weekStartDay)[0]);
+  const [openActionsByDow, setOpenActionsByDow] = useState({});
+  const footerRefs = useRef({});
+  const footerScrollTimerRef = useRef(null);
   const programmaticScrollRef = useRef(false);
   const scrollLockTimerRef = useRef(null);
 
@@ -340,8 +343,28 @@ export default function RoutineView({
       document.removeEventListener('touchmove', preventTouchScrollWhileDragging);
       if (scrollLockTimerRef.current) clearTimeout(scrollLockTimerRef.current);
       if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+      if (footerScrollTimerRef.current) clearTimeout(footerScrollTimerRef.current);
     };
   }, [handleGlobalPointerMove, finishDrag]);
+
+  const handleToggleDayActions = (dow) => {
+    setFocusedDow(dow);
+    const nextOpen = !openActionsByDow[dow];
+    setOpenActionsByDow((prev) => ({ ...prev, [dow]: nextOpen }));
+    if (footerScrollTimerRef.current) {
+      clearTimeout(footerScrollTimerRef.current);
+      footerScrollTimerRef.current = null;
+    }
+    if (nextOpen) {
+      footerScrollTimerRef.current = setTimeout(() => {
+        footerRefs.current[dow]?.scrollIntoView?.({
+          behavior: 'smooth',
+          block: 'nearest',
+          inline: 'nearest',
+        });
+      }, 120);
+    }
+  };
 
   const startHandleDrag = (e, dow, activeId, currentIds) => {
     if (currentIds.length < 2) return;
@@ -467,7 +490,7 @@ export default function RoutineView({
         onMouseLeave={endStripMouseDrag}
         className="overflow-x-auto no-scrollbar px-4 pb-2 cursor-grab active:cursor-grabbing"
       >
-        <div className="flex flex-nowrap items-stretch gap-3 w-max pr-4">
+        <div className="flex flex-nowrap items-start gap-3 w-max pr-4">
           {orderedDows.map((dow) => {
             const rawItems = weeklyRoutines[dow] || [];
             const baseItems = rawItems.filter((it) =>
@@ -480,6 +503,7 @@ export default function RoutineView({
               ? dragState.list.map((id) => baseItems.find((it) => it.id === id)).filter(Boolean)
               : baseItems;
             const ids = items.map((it) => it.id);
+            const isActionsOpen = Boolean(openActionsByDow[dow]);
 
             return (
               <section
@@ -489,8 +513,8 @@ export default function RoutineView({
                 }}
                 className="w-[78vw] max-w-[300px] shrink-0 bg-white rounded-2xl border border-stone-200 shadow-sm flex flex-col overflow-hidden"
               >
-                <div className="px-3.5 py-3 border-b border-stone-100 bg-[#FAF9F6]/70 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="px-3.5 py-3 border-b border-stone-100 bg-[#FAF9F6]/70 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <h2
                       className={`text-sm font-bold ${
                         dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-blue-500' : 'text-stone-900'
@@ -498,35 +522,23 @@ export default function RoutineView({
                     >
                       {WEEKDAY_LABELS[dow]}요일
                     </h2>
-                    <span className="text-[11px] font-medium text-stone-400 tabular-nums">
-                      {items.length}종목
-                    </span>
-                  </div>
-
-                  <div className="flex gap-1.5">
                     <button
                       type="button"
-                      onClick={() => {
-                        setFocusedDow(dow);
-                        setLoadModalDow(dow);
-                      }}
-                      className="flex-1 py-1.5 rounded-lg bg-white border border-stone-200 text-[11px] font-bold text-stone-700 active:bg-stone-100"
+                      onClick={() => handleToggleDayActions(dow)}
+                      aria-label={`${WEEKDAY_LABELS[dow]}요일 편집 메뉴 ${isActionsOpen ? '닫기' : '열기'}`}
+                      aria-expanded={isActionsOpen}
+                      className={`p-1 rounded-lg transition-colors shrink-0 ${
+                        isActionsOpen
+                          ? 'bg-stone-900 text-white'
+                          : 'text-stone-400 active:bg-stone-200/60 active:text-stone-900'
+                      }`}
                     >
-                      불러오기
-                    </button>
-                    <button
-                      type="button"
-                      disabled={items.length === 0}
-                      onClick={() => {
-                        setFocusedDow(dow);
-                        setSavePresetDow(dow);
-                        setPresetNameInput('');
-                      }}
-                      className="flex-1 py-1.5 rounded-lg bg-white border border-stone-200 text-[11px] font-bold text-stone-700 active:bg-stone-100 disabled:opacity-40"
-                    >
-                      루틴 저장
+                      <Pencil className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                  <span className="text-[11px] font-medium text-stone-400 tabular-nums shrink-0">
+                    {items.length}종목
+                  </span>
                 </div>
 
                 <div className="flex-1 p-2.5 space-y-2 min-h-[220px]">
@@ -534,7 +546,9 @@ export default function RoutineView({
                     <div className="h-full min-h-[180px] flex items-center justify-center text-xs text-stone-400 text-center px-3">
                       등록된 루틴이 없습니다.
                       <br />
-                      아래 버튼으로 추가해 보세요.
+                      {isActionsOpen
+                        ? '아래 버튼으로 추가해 보세요.'
+                        : '연필 아이콘을 눌러 추가해 보세요.'}
                     </div>
                   ) : (
                     items.map((it, idx) => {
@@ -641,18 +655,57 @@ export default function RoutineView({
                   )}
                 </div>
 
-                <div className="p-2.5 border-t border-stone-100 bg-[#FAF9F6]/50">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFocusedDow(dow);
-                      setItemModal({ dow, mode: 'add' });
-                    }}
-                    className="w-full py-2.5 rounded-xl bg-stone-900 text-white text-xs font-bold flex items-center justify-center gap-1 active:bg-stone-800"
-                  >
-                    <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
-                    <span>운동 추가</span>
-                  </button>
+                <div
+                  ref={(el) => {
+                    footerRefs.current[dow] = el;
+                  }}
+                  className={`grid scroll-mb-24 transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                    isActionsOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <div className="p-2.5 border-t border-stone-100 bg-[#FAF9F6]/50 space-y-2">
+                      <button
+                        type="button"
+                        tabIndex={isActionsOpen ? 0 : -1}
+                        onClick={() => {
+                          setFocusedDow(dow);
+                          setItemModal({ dow, mode: 'add' });
+                        }}
+                        className="w-full py-2.5 rounded-xl bg-stone-900 text-white text-xs font-bold flex items-center justify-center gap-1 active:bg-stone-800"
+                      >
+                        <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
+                        <span>운동 추가</span>
+                      </button>
+
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          tabIndex={isActionsOpen ? 0 : -1}
+                          onClick={() => {
+                            setFocusedDow(dow);
+                            setLoadModalDow(dow);
+                          }}
+                          className="flex-1 py-2 rounded-xl bg-white border border-stone-200 text-[11px] font-bold text-stone-700 active:bg-stone-100"
+                        >
+                          불러오기
+                        </button>
+                        <button
+                          type="button"
+                          tabIndex={isActionsOpen ? 0 : -1}
+                          disabled={items.length === 0}
+                          onClick={() => {
+                            setFocusedDow(dow);
+                            setSavePresetDow(dow);
+                            setPresetNameInput('');
+                          }}
+                          className="flex-1 py-2 rounded-xl bg-white border border-stone-200 text-[11px] font-bold text-stone-700 active:bg-stone-100 disabled:opacity-40"
+                        >
+                          루틴 저장
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </section>
             );

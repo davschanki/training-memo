@@ -350,18 +350,19 @@ export default function DateDetailView({
                 {dayData.strengthList.map(({ exercise, sets, volume }) => {
                   const partHex = getBodyPartHexColor(exercise.bodyPart, bodyPartColors);
                   const eqStyle = getEquipmentStyle(exercise.equipment, equipmentColors, isDark);
+                  const cardKey = `strength_${exercise.id}`;
 
                   return (
                     <SwipeToDeleteCard
                       key={exercise.id}
-                      isOpen={openCardId === exercise.id}
+                      isOpen={openCardId === cardKey}
                       onOpenChange={(next) =>
                         setOpenCardId(
-                          next ? exercise.id : (prev) => (prev === exercise.id ? null : prev)
+                          next ? cardKey : (prev) => (prev === cardKey ? null : prev)
                         )
                       }
                       onBeforeSwipe={() =>
-                        setOpenCardId((prev) => (prev && prev !== exercise.id ? null : prev))
+                        setOpenCardId((prev) => (prev && prev !== cardKey ? null : prev))
                       }
                       onDelete={() => onDeleteExerciseForDate(dateKey, exercise.id)}
                       deleteAriaLabel={`${exercise.name} 기록 삭제`}
@@ -483,19 +484,29 @@ export default function DateDetailView({
                     });
                   }
 
+                  const cardKey = `cardio_${log.id}`;
+
                   return (
-                    <article
+                    <SwipeToDeleteCard
                       key={log.id}
-                      className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden"
+                      isOpen={openCardId === cardKey}
+                      onOpenChange={(next) =>
+                        setOpenCardId(
+                          next ? cardKey : (prev) => (prev === cardKey ? null : prev)
+                        )
+                      }
+                      onBeforeSwipe={() =>
+                        setOpenCardId((prev) => (prev && prev !== cardKey ? null : prev))
+                      }
+                      onDelete={() => onDeleteCardioLog(log.id)}
+                      deleteAriaLabel={`${exercise.name} 기록 삭제`}
                     >
-                      <div
-                        className="px-3.5 py-3 border-b border-stone-100 flex items-center justify-between gap-2"
-                        style={{ borderLeft: `4px solid ${cardioStyle.barHex}` }}
-                      >
+                      <article className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
                         <button
                           type="button"
                           onClick={() => onOpenCardioLog(exercise.id, log.id)}
-                          className="flex-1 min-w-0 text-left flex items-center justify-between gap-2 active:opacity-75"
+                          className="w-full text-left px-3.5 py-3 border-b border-stone-100 flex items-center justify-between gap-2 active:bg-stone-50 transition-colors"
+                          style={{ borderLeft: `4px solid ${cardioStyle.barHex}` }}
                         >
                           <div className="min-w-0 space-y-0.5">
                             <div className="flex items-center gap-1.5">
@@ -521,41 +532,32 @@ export default function DateDetailView({
                           <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => onDeleteCardioLog(log.id)}
-                          aria-label="유산소 기록 삭제"
-                          className="p-1.5 rounded-lg text-stone-300 active:text-rose-500 active:bg-rose-50 shrink-0"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                        <div className="p-3 space-y-2">
+                          {metricChips.length === 0 ? (
+                            <p className="text-xs text-stone-400">입력된 수치가 없습니다.</p>
+                          ) : (
+                            <div className="grid grid-cols-2 gap-2 tabular-nums">
+                              {metricChips.map((m) => (
+                                <div
+                                  key={m.label}
+                                  className="px-3 py-2 rounded-xl bg-[#FAF9F6] border border-stone-200/70 flex items-center justify-between gap-2"
+                                >
+                                  <span className="text-[11px] text-stone-400">{m.label}</span>
+                                  <span className="text-xs font-bold text-stone-900">{m.val}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
 
-                      <div className="p-3 space-y-2">
-                        {metricChips.length === 0 ? (
-                          <p className="text-xs text-stone-400">입력된 수치가 없습니다.</p>
-                        ) : (
-                          <div className="grid grid-cols-2 gap-2 tabular-nums">
-                            {metricChips.map((m) => (
-                              <div
-                                key={m.label}
-                                className="px-3 py-2 rounded-xl bg-[#FAF9F6] border border-stone-200/70 flex items-center justify-between gap-2"
-                              >
-                                <span className="text-[11px] text-stone-400">{m.label}</span>
-                                <span className="text-xs font-bold text-stone-900">{m.val}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        {hasMemo && (
-                          <div className="px-2.5 py-1.5 rounded-lg bg-amber-50/70 border border-amber-200/60 text-xs text-stone-700 leading-relaxed flex items-start gap-1.5">
-                            <MessageSquare className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                            <span>{log.memo}</span>
-                          </div>
-                        )}
-                      </div>
-                    </article>
+                          {hasMemo && (
+                            <div className="px-2.5 py-1.5 rounded-lg bg-amber-50/70 border border-amber-200/60 text-xs text-stone-700 leading-relaxed flex items-start gap-1.5">
+                              <MessageSquare className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                              <span>{log.memo}</span>
+                            </div>
+                          )}
+                        </div>
+                      </article>
+                    </SwipeToDeleteCard>
                   );
                 })}
               </section>

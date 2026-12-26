@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { WEEKDAY_LABELS } from '../constants/tokens';
 import {
@@ -38,6 +38,114 @@ export default function HomeCalendarView({
   const year = currentMonth.getFullYear();
   const month = currentMonth.getMonth();
   const cardioStyle = getCardioStyle(cardioColor, isDark);
+
+  const [calendarSwipeX, setCalendarSwipeX] = useState(0);
+  const [isCalendarDragging, setIsCalendarDragging] = useState(false);
+  const calendarSwipeRef = useRef(null);
+  const suppressCalendarClickRef = useRef(false);
+  const removeCalendarListenersRef = useRef(null);
+  const monthStateRef = useRef({ year, month, onChangeMonth });
+  monthStateRef.current = { year, month, onChangeMonth };
+
+  useEffect(() => {
+    return () => {
+      if (removeCalendarListenersRef.current) {
+        removeCalendarListenersRef.current();
+        removeCalendarListenersRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleCalendarPointerDown = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    if (removeCalendarListenersRef.current) {
+      removeCalendarListenersRef.current();
+      removeCalendarListenersRef.current = null;
+    }
+
+    calendarSwipeRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: Date.now(),
+      locked: null,
+      dx: 0,
+    };
+
+    const handleMove = (ev) => {
+      const state = calendarSwipeRef.current;
+      if (!state || ev.pointerId !== state.pointerId) return;
+
+      const dx = ev.clientX - state.startX;
+      const dy = ev.clientY - state.startY;
+
+      if (state.locked === null) {
+        if (Math.hypot(dx, dy) < 10) return;
+        if (Math.abs(dy) >= Math.abs(dx)) {
+          calendarSwipeRef.current = null;
+          detach();
+          return;
+        }
+        state.locked = 'swipe';
+        suppressCalendarClickRef.current = true;
+        setIsCalendarDragging(true);
+      }
+
+      if (state.locked === 'swipe') {
+        state.dx = dx;
+        setCalendarSwipeX(Math.max(-72, Math.min(72, dx * 0.45)));
+      }
+    };
+
+    const handleEnd = (ev) => {
+      const state = calendarSwipeRef.current;
+      if (!state || (ev && ev.pointerId !== state.pointerId)) return;
+
+      calendarSwipeRef.current = null;
+      detach();
+
+      if (state.locked === 'swipe') {
+        const elapsed = Math.max(1, Date.now() - state.startTime);
+        const velocity = state.dx / elapsed;
+        if (Math.abs(state.dx) >= 48 || (Math.abs(state.dx) >= 26 && Math.abs(velocity) >= 0.3)) {
+          const { year: curY, month: curM, onChangeMonth: changeMonth } = monthStateRef.current;
+          if (state.dx < 0) {
+            changeMonth(new Date(curY, curM + 1, 1));
+          } else {
+            changeMonth(new Date(curY, curM - 1, 1));
+          }
+        }
+        setIsCalendarDragging(false);
+        setCalendarSwipeX(0);
+        setTimeout(() => {
+          suppressCalendarClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    const detach = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
+      if (removeCalendarListenersRef.current === detach) {
+        removeCalendarListenersRef.current = null;
+      }
+    };
+
+    removeCalendarListenersRef.current = detach;
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleEnd);
+    window.addEventListener('pointercancel', handleEnd);
+  };
+
+  const handleCalendarClickCapture = (e) => {
+    if (suppressCalendarClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressCalendarClickRef.current = false;
+    }
+  };
 
   const weekdayHeaders = useMemo(
     () =>
@@ -178,90 +286,107 @@ export default function HomeCalendarView({
       </header>
 
       <section className="mx-4 bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
-        <div className="px-3 py-3 border-b border-stone-100 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => onChangeMonth(new Date(year, month - 1, 1))}
-            aria-label="이전 달"
-            className="p-2 rounded-xl text-stone-500 active:bg-stone-100 active:text-stone-900"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-
-          <h2 className="text-sm font-bold text-stone-900 tabular-nums">
-            {year}년 {month + 1}월
-          </h2>
-
-          <button
-            type="button"
-            onClick={() => onChangeMonth(new Date(year, month + 1, 1))}
-            aria-label="다음 달"
-            className="p-2 rounded-xl text-stone-500 active:bg-stone-100 active:text-stone-900"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-7 px-2 pt-2.5 pb-1 text-center">
-          {weekdayHeaders.map(({ label, dow }) => (
-            <div
-              key={label}
-              className={`text-[11px] font-semibold ${
-                dow === 0 ? 'text-rose-400' : dow === 6 ? 'text-blue-400' : 'text-stone-400'
-              }`}
+        <div
+          data-no-swipe-back="true"
+          onPointerDown={handleCalendarPointerDown}
+          onClickCapture={handleCalendarClickCapture}
+          style={{ touchAction: 'pan-y' }}
+        >
+          <div className="px-3 py-3 border-b border-stone-100 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => onChangeMonth(new Date(year, month - 1, 1))}
+              aria-label="이전 달"
+              className="p-2 rounded-xl text-stone-500 active:bg-stone-100 active:text-stone-900"
             >
-              {label}
-            </div>
-          ))}
-        </div>
+              <ChevronLeft className="w-5 h-5" />
+            </button>
 
-        <div className="grid grid-cols-7 gap-1 px-2 pb-3">
-          {calendarCells.map((cell, idx) => {
-            if (!cell) return <div key={`empty_${idx}`} className="h-12" />;
-            const isToday = cell.dateKey === todayKey;
-            const dots = dateDotsMap[cell.dateKey] || [];
-            const dayOfWeek = cell.dayOfWeek;
+            <h2 className="text-sm font-bold text-stone-900 tabular-nums">
+              {year}년 {month + 1}월
+            </h2>
 
-            return (
-              <button
-                key={cell.dateKey}
-                type="button"
-                onClick={() => onSelectDate(cell.dateKey)}
-                className={`h-12 rounded-xl flex flex-col items-center justify-start pt-1.5 gap-1 transition-colors active:bg-stone-100 ${
-                  isToday
-                    ? 'border border-stone-800 bg-stone-50/80'
-                    : 'border border-transparent'
-                }`}
-              >
-                <span
-                  className={`text-xs tabular-nums leading-none ${
-                    isToday
-                      ? 'font-bold text-stone-900'
-                      : dayOfWeek === 0
-                      ? 'font-medium text-rose-500'
-                      : dayOfWeek === 6
-                      ? 'font-medium text-blue-500'
-                      : 'font-medium text-stone-700'
+            <button
+              type="button"
+              onClick={() => onChangeMonth(new Date(year, month + 1, 1))}
+              aria-label="다음 달"
+              className="p-2 rounded-xl text-stone-500 active:bg-stone-100 active:text-stone-900"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div
+            style={{
+              transform: `translate3d(${calendarSwipeX}px, 0, 0)`,
+              opacity: 1 - Math.min(0.35, Math.abs(calendarSwipeX) / 140),
+              transition: isCalendarDragging
+                ? 'none'
+                : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out',
+            }}
+          >
+            <div className="grid grid-cols-7 px-2 pt-2.5 pb-1 text-center">
+              {weekdayHeaders.map(({ label, dow }) => (
+                <div
+                  key={label}
+                  className={`text-[11px] font-semibold ${
+                    dow === 0 ? 'text-rose-400' : dow === 6 ? 'text-blue-400' : 'text-stone-400'
                   }`}
                 >
-                  {cell.day}
-                </span>
-
-                <div className="flex items-center justify-center gap-0.5 flex-wrap max-w-[34px]">
-                  {dots.slice(0, 4).map((d) => (
-                    <span
-                      key={d.key}
-                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                      style={{ backgroundColor: d.hex }}
-                    />
-                  ))}
-                  {dots.length > 4 && (
-                    <span className="text-[8px] leading-none text-stone-400 font-bold">+</span>
-                  )}
+                  {label}
                 </div>
-              </button>
-            );
-          })}
+              ))}
+            </div>
+
+            <div className="grid grid-cols-7 gap-1 px-2 pb-3">
+              {calendarCells.map((cell, idx) => {
+                if (!cell) return <div key={`empty_${idx}`} className="h-12" />;
+                const isToday = cell.dateKey === todayKey;
+                const dots = dateDotsMap[cell.dateKey] || [];
+                const dayOfWeek = cell.dayOfWeek;
+
+                return (
+                  <button
+                    key={cell.dateKey}
+                    type="button"
+                    onClick={() => onSelectDate(cell.dateKey)}
+                    className={`h-12 rounded-xl flex flex-col items-center justify-start pt-1.5 gap-1 transition-colors active:bg-stone-100 ${
+                      isToday
+                        ? 'border border-stone-800 bg-stone-50/80'
+                        : 'border border-transparent'
+                    }`}
+                  >
+                    <span
+                      className={`text-xs tabular-nums leading-none ${
+                        isToday
+                          ? 'font-bold text-stone-900'
+                          : dayOfWeek === 0
+                          ? 'font-medium text-rose-500'
+                          : dayOfWeek === 6
+                          ? 'font-medium text-blue-500'
+                          : 'font-medium text-stone-700'
+                      }`}
+                    >
+                      {cell.day}
+                    </span>
+
+                    <div className="flex items-center justify-center gap-0.5 flex-wrap max-w-[34px]">
+                      {dots.slice(0, 4).map((d) => (
+                        <span
+                          key={d.key}
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: d.hex }}
+                        />
+                      ))}
+                      {dots.length > 4 && (
+                        <span className="text-[8px] leading-none text-stone-400 font-bold">+</span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         <div className="px-3 py-2.5 border-t border-stone-100 bg-[#FAF9F6]/70">
@@ -306,7 +431,7 @@ export default function HomeCalendarView({
           <button
             type="button"
             onClick={() => onSelectDate(todayKey)}
-            className="w-full text-left px-3.5 py-2.5 border-b border-stone-100 flex items-center justify-between gap-2 active:bg-stone-50 transition-colors"
+            className="w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-2 active:bg-stone-50 transition-colors"
           >
             <span className="flex items-center gap-2 min-w-0">
               <span className="text-xs font-bold text-stone-900 shrink-0">오늘의 기록</span>
