@@ -638,17 +638,19 @@ export default function RoutineView({
                             </p>
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFocusedDow(dow);
-                              onDeleteDayItem(dow, it.id);
-                            }}
-                            aria-label="항목 삭제"
-                            className="p-1.5 rounded-lg text-stone-300 active:text-rose-500 active:bg-rose-50 shrink-0"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {isActionsOpen && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFocusedDow(dow);
+                                onDeleteDayItem(dow, it.id);
+                              }}
+                              aria-label="항목 삭제"
+                              className="p-1.5 rounded-lg text-stone-300 active:text-rose-500 active:bg-rose-50 shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       );
                     })

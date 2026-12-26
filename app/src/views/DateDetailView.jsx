@@ -300,7 +300,10 @@ export default function DateDetailView({
   }, [dateKey, exercises, cardioExercises, workoutSets, cardioLogs]);
 
   return (
-    <div className="min-h-screen flex flex-col pb-32">
+    <div
+      className="min-h-screen flex flex-col"
+      style={{ paddingBottom: 'calc(9.5rem + env(safe-area-inset-bottom))' }}
+    >
       <header className="sticky top-0 z-20 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-stone-200/80 px-4 py-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -347,7 +350,7 @@ export default function DateDetailView({
             {dayData.strengthList.length > 0 && (
               <section className="space-y-3">
                 <h2 className="text-xs font-bold text-stone-500 px-1">근력</h2>
-                {dayData.strengthList.map(({ exercise, sets, volume }) => {
+                {dayData.strengthList.map(({ exercise, sets }) => {
                   const partHex = getBodyPartHexColor(exercise.bodyPart, bodyPartColors);
                   const eqStyle = getEquipmentStyle(exercise.equipment, equipmentColors, isDark);
                   const cardKey = `strength_${exercise.id}`;
@@ -374,7 +377,10 @@ export default function DateDetailView({
                           className="w-full text-left px-3.5 py-3 border-b border-stone-100 flex items-center justify-between gap-2 active:bg-stone-50 transition-colors"
                           style={{ borderLeft: `4px solid ${eqStyle.barHex}` }}
                         >
-                          <div className="min-w-0 space-y-0.5">
+                          <div className="min-w-0 space-y-1">
+                            <h3 className="text-base font-bold text-stone-900 truncate leading-snug">
+                              {exercise.name}
+                            </h3>
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span
                                 className="w-2 h-2 rounded-full shrink-0"
@@ -390,24 +396,17 @@ export default function DateDetailView({
                                 compact
                               />
                             </div>
-                            <h3 className="text-sm font-bold text-stone-900 truncate">
-                              {exercise.name}
-                            </h3>
                           </div>
 
-                          <div className="flex items-center gap-1.5 text-[11px] text-stone-400 tabular-nums shrink-0">
-                            <span>{formatNumber(volume)}kg</span>
-                            <ChevronRight className="w-4 h-4 text-stone-300" />
-                          </div>
+                          <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
                         </button>
 
                         <div className="px-3 py-2">
-                          <div className="grid grid-cols-[30px_1fr_42px_52px_1fr] gap-1 pb-1.5 border-b border-stone-100 text-[10px] font-semibold text-stone-400 text-center">
+                          <div className="grid grid-cols-[40px_1fr_1fr_1fr] gap-1 pb-1.5 border-b border-stone-100 text-[10px] font-semibold text-stone-400 text-center">
                             <span>세트</span>
                             <span>무게(kg)</span>
                             <span>횟수</span>
                             <span>RM</span>
-                            <span className="text-left pl-1">메모</span>
                           </div>
 
                           <div className="divide-y divide-stone-100">
@@ -419,7 +418,7 @@ export default function DateDetailView({
 
                               return (
                                 <div key={s.id} className="py-2">
-                                  <div className="grid grid-cols-[30px_1fr_42px_52px_1fr] gap-1 items-center text-xs tabular-nums text-center">
+                                  <div className="grid grid-cols-[40px_1fr_1fr_1fr] gap-1 items-center text-xs tabular-nums text-center">
                                     <span className="font-bold text-stone-500">{s.setOrder}</span>
                                     <span className="font-semibold text-stone-900">
                                       {!hasW
@@ -437,13 +436,10 @@ export default function DateDetailView({
                                     <span className="text-stone-400">
                                       {rm !== null ? formatNumber(rm, 1) : '-'}
                                     </span>
-                                    <span className="text-left pl-1 text-[11px] text-stone-500 truncate">
-                                      {hasMemo ? s.memo : '-'}
-                                    </span>
                                   </div>
 
-                                  {hasMemo && s.memo.trim().length > 8 && (
-                                    <div className="mt-1.5 ml-7 mr-1 px-2.5 py-1 rounded-lg bg-[#FAF9F6] border border-stone-200/70 text-[11px] text-stone-600 leading-relaxed">
+                                  {hasMemo && (
+                                    <div className="mt-1.5 ml-10 mr-1 px-2.5 py-1 rounded-lg bg-[#FAF9F6] border border-stone-200/70 text-[11px] text-stone-600 leading-relaxed">
                                       {s.memo}
                                     </div>
                                   )}
@@ -508,7 +504,10 @@ export default function DateDetailView({
                           className="w-full text-left px-3.5 py-3 border-b border-stone-100 flex items-center justify-between gap-2 active:bg-stone-50 transition-colors"
                           style={{ borderLeft: `4px solid ${cardioStyle.barHex}` }}
                         >
-                          <div className="min-w-0 space-y-0.5">
+                          <div className="min-w-0 space-y-1">
+                            <h3 className="text-base font-bold text-stone-900 truncate leading-snug">
+                              {exercise.name}
+                            </h3>
                             <div className="flex items-center gap-1.5">
                               <span
                                 className="w-2 h-2 rounded-full shrink-0"
@@ -525,9 +524,6 @@ export default function DateDetailView({
                                 유산소
                               </span>
                             </div>
-                            <h3 className="text-sm font-bold text-stone-900 truncate">
-                              {exercise.name}
-                            </h3>
                           </div>
                           <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
                         </button>
@@ -566,7 +562,10 @@ export default function DateDetailView({
         )}
       </main>
 
-      <div className="fixed bottom-20 left-1/2 -translate-x-1/2 w-full max-w-md pointer-events-none z-20 px-4 flex justify-end">
+      <div
+        className="fixed left-1/2 -translate-x-1/2 w-full max-w-md pointer-events-none z-20 px-4 flex justify-end"
+        style={{ bottom: 'calc(5.25rem + env(safe-area-inset-bottom))' }}
+      >
         <button
           type="button"
           onClick={onOpenExercisePicker}

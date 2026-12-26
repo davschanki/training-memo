@@ -344,6 +344,15 @@ export default function App() {
     });
   };
 
+  const handleResetAllRecords = () => {
+    setWorkoutSets([]);
+    setCardioLogs([]);
+    setActiveCardioLogId(null);
+    setAnalysisWorkoutView(null);
+    setAnalysisCardioView(null);
+    showToast('모든 운동 기록을 초기화했습니다.');
+  };
+
   // 종목 선택 -> 요일별 루틴 불러오기 (근력: 무게/횟수 공란, 세트 수만 반영)
   const handleLoadRoutineToDate = (dow, strategy = 'append') => {
     const routineItems = weeklyRoutines[dow] || [];
@@ -916,6 +925,8 @@ export default function App() {
               }
               onUpdateCardioColor={(hex) => setCardioColor(hex)}
               onResetCardioColor={() => setCardioColor(INITIAL_CARDIO_COLOR)}
+              hasRecords={workoutSets.length > 0 || cardioLogs.length > 0}
+              onResetAllRecords={handleResetAllRecords}
             />
           ) : activeTab === 'routine' ? (
             routineScreen === 'saved' ? (
@@ -1291,7 +1302,10 @@ export default function App() {
           )}
 
           {toast && (
-            <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 px-4 w-full max-w-md flex justify-center pointer-events-none">
+            <div
+              className="fixed left-1/2 -translate-x-1/2 z-40 px-4 w-full max-w-md flex justify-center pointer-events-none"
+              style={{ bottom: 'calc(5rem + env(safe-area-inset-bottom))' }}
+            >
               <div className="pointer-events-auto inline-flex items-center gap-3 px-4 py-2.5 rounded-full bg-stone-900 text-white text-xs font-medium shadow-lg">
                 <span>{toast.message}</span>
                 {toast.onUndo && (

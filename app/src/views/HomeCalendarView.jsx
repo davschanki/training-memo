@@ -302,7 +302,7 @@ export default function HomeCalendarView({
               <ChevronLeft className="w-5 h-5" />
             </button>
 
-            <h2 className="text-sm font-bold text-stone-900 tabular-nums">
+            <h2 className="text-lg font-bold text-stone-900 tabular-nums">
               {year}년 {month + 1}월
             </h2>
 
@@ -357,7 +357,7 @@ export default function HomeCalendarView({
                     }`}
                   >
                     <span
-                      className={`text-xs tabular-nums leading-none ${
+                      className={`text-sm tabular-nums leading-none ${
                         isToday
                           ? 'font-bold text-stone-900'
                           : dayOfWeek === 0
@@ -434,7 +434,7 @@ export default function HomeCalendarView({
             className="w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-2 active:bg-stone-50 transition-colors"
           >
             <span className="flex items-center gap-2 min-w-0">
-              <span className="text-xs font-bold text-stone-900 shrink-0">오늘의 기록</span>
+              <span className="text-sm font-bold text-stone-900 shrink-0">오늘의 기록</span>
               {todaySummary.hasAny && (
                 <span className="text-[11px] text-stone-400 tabular-nums truncate">
                   {todaySummary.summaryLine}
@@ -450,7 +450,7 @@ export default function HomeCalendarView({
 
           {!todaySummary.hasAny ? (
             <div className="px-4 py-5 text-center">
-              <p className="text-xs text-stone-400">아직 오늘 기록된 트레이닝이 없습니다.</p>
+              <p className="text-xs text-stone-400">오늘 기록된 트레이닝이 없습니다.</p>
             </div>
           ) : (
             <div>

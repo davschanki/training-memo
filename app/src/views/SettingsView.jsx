@@ -9,6 +9,7 @@ import {
   Pencil,
   Sun,
   Moon,
+  RotateCcw,
 } from 'lucide-react';
 import {
   PRESET_PART_COLORS,
@@ -21,6 +22,7 @@ import {
   WorkoutModeToggle,
   EquipmentBadge,
   ColorPickerModal,
+  ConfirmModal,
 } from '../components/CommonComponents';
 import {
   BodyPartFormModal,
@@ -52,6 +54,8 @@ export default function SettingsView({
   onResetEquipmentColor,
   onUpdateCardioColor,
   onResetCardioColor,
+  hasRecords = false,
+  onResetAllRecords,
 }) {
   const isDark = theme === 'dark';
   const cardioStyle = getCardioStyle(cardioColor, isDark);
@@ -60,6 +64,7 @@ export default function SettingsView({
   const [partModal, setPartModal] = useState(null);
   const [exerciseModal, setExerciseModal] = useState(null);
   const [cardioModal, setCardioModal] = useState(null);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
 
   const groupedExercises = useMemo(
     () =>
@@ -150,7 +155,44 @@ export default function SettingsView({
               <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
             </button>
           </div>
+
+          <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+            <button
+              type="button"
+              disabled={!hasRecords}
+              onClick={() => setShowResetConfirm(true)}
+              className="w-full px-4 py-4 flex items-center justify-between gap-3 active:bg-rose-50 text-left disabled:opacity-45"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center shrink-0">
+                  <RotateCcw className="w-4 h-4 text-rose-600" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-rose-600">전체 기록 초기화</p>
+                  <p className="text-[11px] text-stone-400 mt-0.5">
+                    {hasRecords
+                      ? '모든 근력·유산소 운동 기록 삭제 (종목·루틴 유지)'
+                      : '초기화할 운동 기록이 없습니다'}
+                  </p>
+                </div>
+              </div>
+            </button>
+          </div>
         </main>
+
+        {showResetConfirm && (
+          <ConfirmModal
+            title="전체 기록 초기화"
+            description={'저장된 모든 근력·유산소 운동 기록이 삭제됩니다.\n등록한 부위·종목·루틴·설정은 유지됩니다.\n초기화 후에는 복구할 수 없습니다.'}
+            confirmLabel="초기화"
+            danger
+            onCancel={() => setShowResetConfirm(false)}
+            onConfirm={() => {
+              setShowResetConfirm(false);
+              onResetAllRecords();
+            }}
+          />
+        )}
       </div>
     );
   }
