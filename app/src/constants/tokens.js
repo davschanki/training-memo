@@ -25,6 +25,25 @@ export const STORAGE_KEYS = {
   bodySettings: 'wt_memo_body_settings_v1',
 };
 
+// 기기 전용 GitHub 동기화 설정 키 (JSON 백업, GitHub 업로드, 전체 초기화 대상에서 항상 제외)
+export const GITHUB_SYNC_STORAGE_KEY = 'wt_memo_github_sync_config_v1';
+
+export const DEFAULT_GITHUB_SYNC_CONFIG = {
+  enabled: false,
+  autoUpload: true,
+  repo: '',
+  filePath: 'training-memo-backup.json',
+  branch: 'main',
+  deviceLabel: '',
+  token: '',
+  lastKnownSha: null,
+  lastRemoteExportedAt: null,
+  lastUploadedAt: null,
+  lastPulledAt: null,
+  lastCheckedAt: null,
+  needsInitialSyncChoice: false,
+};
+
 export const PRESET_PART_COLORS = [
   { name: '로즈', hex: '#E11D48' },
   { name: '블루', hex: '#2563EB' },

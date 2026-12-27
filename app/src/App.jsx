@@ -1,5 +1,16 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Calendar, BarChart2, Settings, Repeat, ArrowLeft, PersonStanding, HeartPulse } from 'lucide-react';
+import {
+  Calendar,
+  BarChart2,
+  Settings,
+  Repeat,
+  ArrowLeft,
+  PersonStanding,
+  HeartPulse,
+  CloudUpload,
+  CloudDownload,
+  X,
+} from 'lucide-react';
 import {
   STORAGE_KEYS,
   PRESET_PART_COLORS,
@@ -34,7 +45,17 @@ import {
   normalizeBodyFieldOrder,
 } from './utils/workoutUtils';
 import { buildBackupPayload, exportBackupFile } from './utils/backupUtils';
-import { AppErrorBoundary } from './components/CommonComponents';
+import {
+  loadGitHubSyncConfig,
+  saveGitHubSyncConfig,
+  clearGitHubSyncConfig,
+  parseRepoSlug,
+  normalizeFilePath,
+  verifyGitHubRepo,
+  fetchGitHubBackup,
+  uploadGitHubBackup,
+} from './utils/githubSyncUtils';
+import { AppErrorBoundary, ConfirmModal } from './components/CommonComponents';
 import HomeCalendarView from './views/HomeCalendarView';
 import DateDetailView from './views/DateDetailView';
 import ExercisePickerView from './views/ExercisePickerView';
@@ -181,6 +202,26 @@ export default function App() {
   const [toast, setToast] = useState(null); // { message, onUndo? }
   const toastTimerRef = useRef(null);
 
+  // GitHub 자동 백업·동기화 상태 (기기 전용 키 wt_memo_github_sync_config_v1에만 저장)
+  const [githubSyncConfig, setGithubSyncConfig] = useState(() => loadGitHubSyncConfig());
+  const [githubSyncStatus, setGithubSyncStatus] = useState({
+    state: 'idle', // 'idle' | 'syncing' | 'synced' | 'error' | 'conflict' | 'auth_error'
+    code: null,
+    message: '',
+    updatedAt: null,
+  });
+  const [pendingInitialSync, setPendingInitialSync] = useState(null); // { mode: 'initial' | 'conflict', remote }
+  const [pendingRemoteUpdate, setPendingRemoteUpdate] = useState(null); // { sha, summary, data, source: 'auto' | 'manual' }
+
+  const githubSyncConfigRef = useRef(githubSyncConfig);
+  githubSyncConfigRef.current = githubSyncConfig;
+  const autoUploadTimerRef = useRef(null);
+  const isDataMountedRef = useRef(false);
+  const suppressAutoUploadRef = useRef(false);
+  const inFlightSyncRef = useRef(false);
+  const dismissedRemoteShaRef = useRef(null);
+  const lastForegroundCheckRef = useRef(0);
+
   const showToast = useCallback((message, onUndo = null) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ message, onUndo });
@@ -212,6 +253,7 @@ export default function App() {
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (autoUploadTimerRef.current) clearTimeout(autoUploadTimerRef.current);
     };
   }, []);
 
@@ -436,28 +478,37 @@ export default function App() {
     showToast('모든 운동·신체 기록을 초기화했습니다.');
   };
 
+  // 최신 앱 상태 참조 (디바운스·백그라운드 GitHub 백업에서 항상 최신 스냅샷 생성, 토큰 키는 절대 포함하지 않음)
+  const latestAppDataRef = useRef(null);
+  latestAppDataRef.current = {
+    bodyParts,
+    partColors: bodyPartColors,
+    equipmentColors,
+    cardioColor,
+    exercises,
+    cardioExercises,
+    sets: workoutSets,
+    cardioLogs,
+    pinnedMemos,
+    cardioPinnedMemos,
+    cardioFieldPrefs,
+    weeklyRoutines,
+    savedRoutines,
+    bodyLogs,
+    bodyPinnedMemo,
+    bodySettings,
+    theme,
+    weekStartDay,
+  };
+
+  const buildCurrentBackupPayload = useCallback(
+    () => buildBackupPayload(latestAppDataRef.current),
+    []
+  );
+
   const handleExportBackup = async () => {
     try {
-      const payload = buildBackupPayload({
-        bodyParts,
-        partColors: bodyPartColors,
-        equipmentColors,
-        cardioColor,
-        exercises,
-        cardioExercises,
-        sets: workoutSets,
-        cardioLogs,
-        pinnedMemos,
-        cardioPinnedMemos,
-        cardioFieldPrefs,
-        weeklyRoutines,
-        savedRoutines,
-        bodyLogs,
-        bodyPinnedMemo,
-        bodySettings,
-        theme,
-        weekStartDay,
-      });
+      const payload = buildCurrentBackupPayload();
       const result = await exportBackupFile(payload);
       if (result.method === 'download') {
         showToast('백업 파일을 저장했습니다.');
@@ -469,58 +520,592 @@ export default function App() {
     }
   };
 
-  const handleRestoreBackup = (data) => {
-    saveToStorage(STORAGE_KEYS.bodyParts, data.bodyParts);
-    saveToStorage(STORAGE_KEYS.partColors, data.partColors);
-    saveToStorage(STORAGE_KEYS.equipmentColors, data.equipmentColors);
-    saveToStorage(STORAGE_KEYS.cardioColor, data.cardioColor);
-    saveToStorage(STORAGE_KEYS.exercises, data.exercises);
-    saveToStorage(STORAGE_KEYS.cardioExercises, data.cardioExercises);
-    saveToStorage(STORAGE_KEYS.sets, data.sets);
-    saveToStorage(STORAGE_KEYS.cardioLogs, data.cardioLogs);
-    saveToStorage(STORAGE_KEYS.pinnedMemos, data.pinnedMemos);
-    saveToStorage(STORAGE_KEYS.cardioPinnedMemos, data.cardioPinnedMemos);
-    saveToStorage(STORAGE_KEYS.cardioFieldPrefs, data.cardioFieldPrefs);
-    saveToStorage(STORAGE_KEYS.weeklyRoutines, data.weeklyRoutines);
-    saveToStorage(STORAGE_KEYS.savedRoutines, data.savedRoutines);
-    saveToStorage(STORAGE_KEYS.bodyLogs, data.bodyLogs);
-    saveToStorage(STORAGE_KEYS.bodyPinnedMemo, data.bodyPinnedMemo);
-    saveToStorage(STORAGE_KEYS.bodySettings, data.bodySettings);
-    saveToStorage(STORAGE_KEYS.theme, data.theme);
-    saveToStorage(STORAGE_KEYS.weekStartDay, data.weekStartDay);
+  const handleRestoreBackup = useCallback(
+    (data, { suppressAutoUpload = false, toastMessage = '전체 기록을 복원했습니다.' } = {}) => {
+      if (suppressAutoUpload) {
+        if (autoUploadTimerRef.current) {
+          clearTimeout(autoUploadTimerRef.current);
+          autoUploadTimerRef.current = null;
+        }
+        suppressAutoUploadRef.current = true;
+      }
 
-    setBodyParts(data.bodyParts);
-    setBodyPartColors(data.partColors);
-    setEquipmentColors(data.equipmentColors);
-    setCardioColor(data.cardioColor);
-    setExercises(data.exercises);
-    setCardioExercises(data.cardioExercises);
-    setWorkoutSets(data.sets);
-    setCardioLogs(data.cardioLogs);
-    setPinnedMemos(data.pinnedMemos);
-    setCardioPinnedMemos(data.cardioPinnedMemos);
-    setCardioFieldPrefs(data.cardioFieldPrefs);
-    setWeeklyRoutines(data.weeklyRoutines);
-    setSavedRoutines(data.savedRoutines);
-    setBodyLogs(data.bodyLogs);
-    setBodyPinnedMemo(data.bodyPinnedMemo);
-    setBodySettings(data.bodySettings);
-    setTheme(data.theme);
-    setWeekStartDay(data.weekStartDay);
+      saveToStorage(STORAGE_KEYS.bodyParts, data.bodyParts);
+      saveToStorage(STORAGE_KEYS.partColors, data.partColors);
+      saveToStorage(STORAGE_KEYS.equipmentColors, data.equipmentColors);
+      saveToStorage(STORAGE_KEYS.cardioColor, data.cardioColor);
+      saveToStorage(STORAGE_KEYS.exercises, data.exercises);
+      saveToStorage(STORAGE_KEYS.cardioExercises, data.cardioExercises);
+      saveToStorage(STORAGE_KEYS.sets, data.sets);
+      saveToStorage(STORAGE_KEYS.cardioLogs, data.cardioLogs);
+      saveToStorage(STORAGE_KEYS.pinnedMemos, data.pinnedMemos);
+      saveToStorage(STORAGE_KEYS.cardioPinnedMemos, data.cardioPinnedMemos);
+      saveToStorage(STORAGE_KEYS.cardioFieldPrefs, data.cardioFieldPrefs);
+      saveToStorage(STORAGE_KEYS.weeklyRoutines, data.weeklyRoutines);
+      saveToStorage(STORAGE_KEYS.savedRoutines, data.savedRoutines);
+      saveToStorage(STORAGE_KEYS.bodyLogs, data.bodyLogs);
+      saveToStorage(STORAGE_KEYS.bodyPinnedMemo, data.bodyPinnedMemo);
+      saveToStorage(STORAGE_KEYS.bodySettings, data.bodySettings);
+      saveToStorage(STORAGE_KEYS.theme, data.theme);
+      saveToStorage(STORAGE_KEYS.weekStartDay, data.weekStartDay);
 
-    setActiveExerciseId(null);
-    setActiveCardioId(null);
-    setActiveCardioLogId(null);
-    setAnalysisWorkoutView(null);
-    setAnalysisCardioView(null);
-    setBodyAnalysisLogView(null);
-    setAnalysisPart(data.bodyParts[0] || '가슴');
-    setAnalysisExerciseId('ALL');
-    setAnalysisCardioId('ALL');
-    setHomeScreen('calendar');
+      setBodyParts(data.bodyParts);
+      setBodyPartColors(data.partColors);
+      setEquipmentColors(data.equipmentColors);
+      setCardioColor(data.cardioColor);
+      setExercises(data.exercises);
+      setCardioExercises(data.cardioExercises);
+      setWorkoutSets(data.sets);
+      setCardioLogs(data.cardioLogs);
+      setPinnedMemos(data.pinnedMemos);
+      setCardioPinnedMemos(data.cardioPinnedMemos);
+      setCardioFieldPrefs(data.cardioFieldPrefs);
+      setWeeklyRoutines(data.weeklyRoutines);
+      setSavedRoutines(data.savedRoutines);
+      setBodyLogs(data.bodyLogs);
+      setBodyPinnedMemo(data.bodyPinnedMemo);
+      setBodySettings(data.bodySettings);
+      setTheme(data.theme);
+      setWeekStartDay(data.weekStartDay);
 
-    showToast('전체 기록을 복원했습니다.');
-  };
+      setActiveExerciseId(null);
+      setActiveCardioId(null);
+      setActiveCardioLogId(null);
+      setAnalysisWorkoutView(null);
+      setAnalysisCardioView(null);
+      setBodyAnalysisLogView(null);
+      setAnalysisPart(data.bodyParts[0] || '가슴');
+      setAnalysisExerciseId('ALL');
+      setAnalysisCardioId('ALL');
+      setHomeScreen('calendar');
+
+      if (toastMessage) showToast(toastMessage);
+    },
+    [showToast]
+  );
+
+  // GitHub 동기화 설정 저장 헬퍼 (wt_memo_github_sync_config_v1에만 별도 저장)
+  const updateGitHubSyncConfigState = useCallback((updater) => {
+    setGithubSyncConfig((prev) => {
+      const nextRaw = typeof updater === 'function' ? updater(prev) : updater;
+      const saved = saveGitHubSyncConfig(nextRaw);
+      githubSyncConfigRef.current = saved;
+      return saved;
+    });
+  }, []);
+
+  const applyGitHubErrorStatus = useCallback((res) => {
+    const nowIso = new Date().toISOString();
+    const nextState =
+      res?.code === 'AUTH'
+        ? 'auth_error'
+        : res?.code === 'CONFLICT'
+        ? 'conflict'
+        : 'error';
+    setGithubSyncStatus({
+      state: nextState,
+      code: res?.code || 'ERROR',
+      message: res?.error || 'GitHub 동기화 중 오류가 발생했습니다.',
+      updatedAt: nowIso,
+    });
+  }, []);
+
+  const performGitHubUpload = useCallback(
+    async ({ overrideSha = undefined, silent = false, clearInitialChoice = false } = {}) => {
+      const cfg = githubSyncConfigRef.current;
+      if (!cfg.enabled || !cfg.repo || !cfg.token) {
+        return { ok: false, code: 'NOT_CONNECTED', error: 'GitHub 연동이 설정되지 않았습니다.' };
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const offlineRes = {
+          ok: false,
+          code: 'NETWORK',
+          error: '오프라인 상태입니다. 인터넷에 연결되면 다시 동기화됩니다.',
+        };
+        applyGitHubErrorStatus(offlineRes);
+        if (!silent) showToast('오프라인 상태라 GitHub에 올릴 수 없습니다.');
+        return offlineRes;
+      }
+      if (inFlightSyncRef.current) {
+        return { ok: false, code: 'BUSY', error: '다른 동기화 작업이 진행 중입니다.' };
+      }
+
+      inFlightSyncRef.current = true;
+      setGithubSyncStatus((prev) => ({
+        ...prev,
+        state: 'syncing',
+        code: null,
+        message: '',
+      }));
+
+      try {
+        const payload = buildCurrentBackupPayload();
+        const shaToUse = overrideSha !== undefined ? overrideSha : cfg.lastKnownSha;
+        const res = await uploadGitHubBackup(cfg, payload, { knownSha: shaToUse });
+        const nowIso = new Date().toISOString();
+
+        if (!res.ok) {
+          applyGitHubErrorStatus(res);
+          if (!silent) {
+            showToast(
+              res.code === 'CONFLICT'
+                ? '다른 기기의 최신 변경과 충돌해 업로드를 중단했습니다.'
+                : res.error
+            );
+          }
+          return res;
+        }
+
+        updateGitHubSyncConfigState((prev) => ({
+          ...prev,
+          lastKnownSha: res.sha || prev.lastKnownSha,
+          lastRemoteExportedAt: res.exportedAt || nowIso,
+          lastUploadedAt: nowIso,
+          lastCheckedAt: nowIso,
+          needsInitialSyncChoice: clearInitialChoice ? false : prev.needsInitialSyncChoice,
+        }));
+        dismissedRemoteShaRef.current = null;
+        setGithubSyncStatus({
+          state: 'synced',
+          code: null,
+          message: '',
+          updatedAt: nowIso,
+        });
+        if (!silent) showToast('GitHub에 전체 기록을 올렸습니다.');
+        return res;
+      } finally {
+        inFlightSyncRef.current = false;
+      }
+    },
+    [applyGitHubErrorStatus, buildCurrentBackupPayload, showToast, updateGitHubSyncConfigState]
+  );
+
+  // 앱 시작 및 포그라운드 복귀 시 원격 최신 기록 확인
+  const checkRemoteForUpdates = useCallback(
+    async ({ silent = true } = {}) => {
+      const cfg = githubSyncConfigRef.current;
+      if (!cfg.enabled || !cfg.repo || !cfg.token || cfg.needsInitialSyncChoice) return;
+      if (inFlightSyncRef.current) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+      const now = Date.now();
+      if (silent && now - lastForegroundCheckRef.current < 5000) return;
+      lastForegroundCheckRef.current = now;
+
+      inFlightSyncRef.current = true;
+      try {
+        const res = await fetchGitHubBackup(cfg);
+        const nowIso = new Date().toISOString();
+
+        if (!res.ok) {
+          applyGitHubErrorStatus(res);
+          return;
+        }
+
+        updateGitHubSyncConfigState((prev) => ({
+          ...prev,
+          lastCheckedAt: nowIso,
+        }));
+
+        if (!res.exists || !res.sha) {
+          setGithubSyncStatus((prev) =>
+            prev.state === 'error' || prev.state === 'auth_error'
+              ? { state: 'synced', code: null, message: '', updatedAt: nowIso }
+              : prev
+          );
+          return;
+        }
+
+        if (res.sha === cfg.lastKnownSha) {
+          setGithubSyncStatus((prev) =>
+            prev.state === 'conflict' || prev.state === 'error' || prev.state === 'auth_error'
+              ? { state: 'synced', code: null, message: '', updatedAt: nowIso }
+              : prev
+          );
+          return;
+        }
+
+        const remoteTime = Date.parse(res.summary?.exportedAt || '');
+        const localSyncTime = Math.max(
+          Date.parse(cfg.lastUploadedAt || '') || 0,
+          Date.parse(cfg.lastPulledAt || '') || 0,
+          Date.parse(cfg.lastRemoteExportedAt || '') || 0
+        );
+        const isNewerRemote =
+          !localSyncTime || (Number.isFinite(remoteTime) && remoteTime > localSyncTime);
+
+        if (isNewerRemote && res.sha !== dismissedRemoteShaRef.current) {
+          setPendingRemoteUpdate({
+            sha: res.sha,
+            summary: res.summary,
+            data: res.data,
+            source: 'auto',
+          });
+        }
+      } finally {
+        inFlightSyncRef.current = false;
+      }
+    },
+    [applyGitHubErrorStatus, updateGitHubSyncConfigState]
+  );
+
+  // 데이터 변경 시 12초 디바운스 후 백그라운드 자동 업로드 (초기 마운트·원격 복원 직후 제외)
+  useEffect(() => {
+    if (!isDataMountedRef.current) {
+      isDataMountedRef.current = true;
+      return;
+    }
+
+    if (suppressAutoUploadRef.current) {
+      suppressAutoUploadRef.current = false;
+      return;
+    }
+
+    const cfg = githubSyncConfigRef.current;
+    if (!cfg.enabled || !cfg.autoUpload || cfg.needsInitialSyncChoice || !cfg.repo || !cfg.token) {
+      return;
+    }
+
+    if (autoUploadTimerRef.current) clearTimeout(autoUploadTimerRef.current);
+
+    const scheduleUpload = (delayMs) => {
+      autoUploadTimerRef.current = setTimeout(() => {
+        autoUploadTimerRef.current = null;
+        const latestCfg = githubSyncConfigRef.current;
+        if (
+          !latestCfg.enabled ||
+          !latestCfg.autoUpload ||
+          latestCfg.needsInitialSyncChoice ||
+          !latestCfg.repo ||
+          !latestCfg.token
+        ) {
+          return;
+        }
+        if (inFlightSyncRef.current) {
+          scheduleUpload(5000);
+          return;
+        }
+        performGitHubUpload({ silent: true });
+      }, delayMs);
+    };
+
+    scheduleUpload(12000);
+  }, [
+    bodyParts,
+    bodyPartColors,
+    equipmentColors,
+    cardioColor,
+    exercises,
+    cardioExercises,
+    workoutSets,
+    cardioLogs,
+    pinnedMemos,
+    cardioPinnedMemos,
+    cardioFieldPrefs,
+    weeklyRoutines,
+    savedRoutines,
+    bodyLogs,
+    bodyPinnedMemo,
+    bodySettings,
+    theme,
+    weekStartDay,
+    performGitHubUpload,
+  ]);
+
+  // 앱 실행 및 포그라운드 복귀(visibilitychange) 시 원격 최신 여부 확인
+  useEffect(() => {
+    if (!githubSyncConfig.enabled || githubSyncConfig.needsInitialSyncChoice) return undefined;
+
+    checkRemoteForUpdates({ silent: true });
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        checkRemoteForUpdates({ silent: true });
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [
+    githubSyncConfig.enabled,
+    githubSyncConfig.needsInitialSyncChoice,
+    githubSyncConfig.repo,
+    githubSyncConfig.filePath,
+    githubSyncConfig.branch,
+    checkRemoteForUpdates,
+  ]);
+
+  const handleConnectGitHubSync = useCallback(
+    async (draft) => {
+      const parsedRepo = parseRepoSlug(draft?.repo);
+      if (!parsedRepo) {
+        return {
+          ok: false,
+          error: '저장소는 "owner/repo" 형식으로 입력해 주세요. (예: davschanki/training-memo-data)',
+        };
+      }
+      const cleanedToken = String(draft?.token || '').trim();
+      if (!cleanedToken) {
+        return { ok: false, error: 'Fine-grained PAT 토큰을 입력해 주세요.' };
+      }
+
+      const candidate = {
+        ...githubSyncConfigRef.current,
+        repo: parsedRepo.slug,
+        filePath: normalizeFilePath(draft?.filePath),
+        branch: String(draft?.branch || '').trim() || 'main',
+        deviceLabel: String(draft?.deviceLabel || '').trim(),
+        token: cleanedToken,
+        autoUpload: draft?.autoUpload !== false,
+        enabled: true,
+      };
+
+      const verifyRes = await verifyGitHubRepo(candidate);
+      if (!verifyRes.ok) {
+        applyGitHubErrorStatus(verifyRes);
+        return { ok: false, error: verifyRes.error };
+      }
+
+      const remoteRes = await fetchGitHubBackup(candidate);
+      if (!remoteRes.ok) {
+        applyGitHubErrorStatus(remoteRes);
+        return { ok: false, error: remoteRes.error };
+      }
+
+      const prev = githubSyncConfigRef.current;
+      const targetChanged =
+        !prev.enabled ||
+        prev.repo !== candidate.repo ||
+        prev.filePath !== candidate.filePath ||
+        prev.branch !== candidate.branch;
+      const shouldAskInitialChoice = targetChanged || prev.needsInitialSyncChoice;
+      const nowIso = new Date().toISOString();
+
+      const nextConfig = {
+        ...candidate,
+        lastKnownSha: targetChanged
+          ? remoteRes.exists
+            ? remoteRes.sha
+            : null
+          : prev.lastKnownSha,
+        lastRemoteExportedAt: targetChanged
+          ? remoteRes.exists
+            ? remoteRes.summary?.exportedAt || null
+            : null
+          : prev.lastRemoteExportedAt,
+        lastCheckedAt: nowIso,
+        needsInitialSyncChoice: shouldAskInitialChoice,
+      };
+
+      updateGitHubSyncConfigState(nextConfig);
+      dismissedRemoteShaRef.current = null;
+      setGithubSyncStatus({
+        state: 'synced',
+        code: null,
+        message: '',
+        updatedAt: nowIso,
+      });
+
+      if (shouldAskInitialChoice) {
+        setPendingInitialSync({
+          mode: 'initial',
+          remote: remoteRes.exists
+            ? { sha: remoteRes.sha, summary: remoteRes.summary, data: remoteRes.data }
+            : null,
+        });
+      } else {
+        showToast('GitHub 연결 설정을 저장했습니다.');
+      }
+
+      return { ok: true, needsInitialChoice: shouldAskInitialChoice };
+    },
+    [applyGitHubErrorStatus, showToast, updateGitHubSyncConfigState]
+  );
+
+  const handleOpenInitialOrConflictChoice = useCallback(
+    async (mode = 'initial') => {
+      const cfg = githubSyncConfigRef.current;
+      if (!cfg.enabled || !cfg.repo || !cfg.token) return;
+      if (inFlightSyncRef.current) return;
+
+      inFlightSyncRef.current = true;
+      setGithubSyncStatus((prev) => ({ ...prev, state: 'syncing', code: null, message: '' }));
+      try {
+        const remoteRes = await fetchGitHubBackup(cfg);
+        if (!remoteRes.ok) {
+          applyGitHubErrorStatus(remoteRes);
+          showToast(remoteRes.error);
+          return;
+        }
+        setGithubSyncStatus((prev) => ({
+          ...prev,
+          state: mode === 'conflict' ? 'conflict' : 'synced',
+        }));
+        setPendingInitialSync({
+          mode,
+          remote: remoteRes.exists
+            ? { sha: remoteRes.sha, summary: remoteRes.summary, data: remoteRes.data }
+            : null,
+        });
+      } finally {
+        inFlightSyncRef.current = false;
+      }
+    },
+    [applyGitHubErrorStatus, showToast]
+  );
+
+  const handleInitialSyncUpload = useCallback(async () => {
+    const modal = pendingInitialSync;
+    setPendingInitialSync(null);
+    await performGitHubUpload({
+      overrideSha: modal?.remote?.sha ?? null,
+      silent: false,
+      clearInitialChoice: true,
+    });
+  }, [pendingInitialSync, performGitHubUpload]);
+
+  const handleInitialSyncPull = useCallback(() => {
+    const modal = pendingInitialSync;
+    if (!modal?.remote?.data) return;
+    const nowIso = new Date().toISOString();
+    setPendingInitialSync(null);
+    handleRestoreBackup(modal.remote.data, {
+      suppressAutoUpload: true,
+      toastMessage: 'GitHub 기록으로 이 기기를 복원했습니다.',
+    });
+    updateGitHubSyncConfigState((prev) => ({
+      ...prev,
+      lastKnownSha: modal.remote.sha || prev.lastKnownSha,
+      lastRemoteExportedAt: modal.remote.summary?.exportedAt || nowIso,
+      lastPulledAt: nowIso,
+      lastCheckedAt: nowIso,
+      needsInitialSyncChoice: false,
+    }));
+    dismissedRemoteShaRef.current = null;
+    setGithubSyncStatus({
+      state: 'synced',
+      code: null,
+      message: '',
+      updatedAt: nowIso,
+    });
+  }, [handleRestoreBackup, pendingInitialSync, updateGitHubSyncConfigState]);
+
+  const handleManualGitHubUpload = useCallback(async () => {
+    const cfg = githubSyncConfigRef.current;
+    if (!cfg.enabled) return;
+    if (cfg.needsInitialSyncChoice) {
+      await handleOpenInitialOrConflictChoice('initial');
+      return;
+    }
+    const res = await performGitHubUpload({ silent: false });
+    if (!res.ok && res.code === 'CONFLICT') {
+      await handleOpenInitialOrConflictChoice('conflict');
+    }
+  }, [handleOpenInitialOrConflictChoice, performGitHubUpload]);
+
+  const handleManualGitHubPull = useCallback(async () => {
+    const cfg = githubSyncConfigRef.current;
+    if (!cfg.enabled || !cfg.repo || !cfg.token) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast('오프라인 상태라 GitHub에서 가져올 수 없습니다.');
+      return;
+    }
+    if (inFlightSyncRef.current) return;
+
+    inFlightSyncRef.current = true;
+    setGithubSyncStatus((prev) => ({ ...prev, state: 'syncing', code: null, message: '' }));
+    try {
+      const res = await fetchGitHubBackup(cfg);
+      const nowIso = new Date().toISOString();
+      if (!res.ok) {
+        applyGitHubErrorStatus(res);
+        showToast(res.error);
+        return;
+      }
+
+      updateGitHubSyncConfigState((prev) => ({ ...prev, lastCheckedAt: nowIso }));
+      setGithubSyncStatus({ state: 'synced', code: null, message: '', updatedAt: nowIso });
+
+      if (!res.exists) {
+        showToast('GitHub 저장소에 아직 백업 파일이 없습니다.');
+        return;
+      }
+
+      setPendingRemoteUpdate({
+        sha: res.sha,
+        summary: res.summary,
+        data: res.data,
+        source: 'manual',
+      });
+    } finally {
+      inFlightSyncRef.current = false;
+    }
+  }, [applyGitHubErrorStatus, showToast, updateGitHubSyncConfigState]);
+
+  const handleConfirmRemotePull = useCallback(() => {
+    if (!pendingRemoteUpdate?.data) return;
+    const target = pendingRemoteUpdate;
+    const nowIso = new Date().toISOString();
+    setPendingRemoteUpdate(null);
+
+    handleRestoreBackup(target.data, {
+      suppressAutoUpload: true,
+      toastMessage: 'GitHub 기록을 가져와 복원했습니다.',
+    });
+    updateGitHubSyncConfigState((prev) => ({
+      ...prev,
+      lastKnownSha: target.sha || prev.lastKnownSha,
+      lastRemoteExportedAt: target.summary?.exportedAt || nowIso,
+      lastPulledAt: nowIso,
+      lastCheckedAt: nowIso,
+      needsInitialSyncChoice: false,
+    }));
+    dismissedRemoteShaRef.current = null;
+    setGithubSyncStatus({
+      state: 'synced',
+      code: null,
+      message: '',
+      updatedAt: nowIso,
+    });
+  }, [handleRestoreBackup, pendingRemoteUpdate, updateGitHubSyncConfigState]);
+
+  const handleCancelRemotePull = useCallback(() => {
+    if (pendingRemoteUpdate?.source === 'auto' && pendingRemoteUpdate.sha) {
+      dismissedRemoteShaRef.current = pendingRemoteUpdate.sha;
+    }
+    setPendingRemoteUpdate(null);
+  }, [pendingRemoteUpdate]);
+
+  const handleToggleGitHubAutoUpload = useCallback(
+    (nextValue) => {
+      if (!nextValue && autoUploadTimerRef.current) {
+        clearTimeout(autoUploadTimerRef.current);
+        autoUploadTimerRef.current = null;
+      }
+      updateGitHubSyncConfigState((prev) => ({
+        ...prev,
+        autoUpload: Boolean(nextValue),
+      }));
+    },
+    [updateGitHubSyncConfigState]
+  );
+
+  const handleDisconnectGitHubSync = useCallback(() => {
+    if (autoUploadTimerRef.current) {
+      clearTimeout(autoUploadTimerRef.current);
+      autoUploadTimerRef.current = null;
+    }
+    const cleared = clearGitHubSyncConfig();
+    githubSyncConfigRef.current = cleared;
+    setGithubSyncConfig(cleared);
+    setGithubSyncStatus({ state: 'idle', code: null, message: '', updatedAt: null });
+    setPendingInitialSync(null);
+    setPendingRemoteUpdate(null);
+    dismissedRemoteShaRef.current = null;
+    showToast('GitHub 연동을 해제했습니다.');
+  }, [showToast]);
 
   // 종목 선택 -> 요일별 루틴 불러오기 (근력: 무게/횟수 공란, 세트 수만 반영)
   const handleLoadRoutineToDate = (dow, strategy = 'append') => {
@@ -1223,6 +1808,15 @@ export default function App() {
               onResetAllRecords={handleResetAllRecords}
               onExportBackup={handleExportBackup}
               onRestoreBackup={handleRestoreBackup}
+              githubSyncConfig={githubSyncConfig}
+              githubSyncStatus={githubSyncStatus}
+              onConnectGitHubSync={handleConnectGitHubSync}
+              onToggleGitHubAutoUpload={handleToggleGitHubAutoUpload}
+              onManualGitHubUpload={handleManualGitHubUpload}
+              onManualGitHubPull={handleManualGitHubPull}
+              onOpenInitialSyncChoice={() => handleOpenInitialOrConflictChoice('initial')}
+              onResolveGitHubConflict={() => handleOpenInitialOrConflictChoice('conflict')}
+              onDisconnectGitHubSync={handleDisconnectGitHubSync}
             />
           ) : activeTab === 'routine' ? (
             routineScreen === 'saved' ? (
@@ -1698,6 +2292,109 @@ export default function App() {
                 <ArrowLeft className="w-4 h-4" />
               </div>
             </div>
+          )}
+
+          {pendingInitialSync && (
+            <div
+              className="fixed inset-0 z-50 bg-stone-900/40 flex items-center justify-center p-4"
+              onClick={() => setPendingInitialSync(null)}
+            >
+              <div
+                className="w-full max-w-sm bg-white rounded-3xl border border-stone-200 shadow-xl p-5 space-y-4"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-bold text-stone-900">
+                      {pendingInitialSync.mode === 'conflict'
+                        ? 'GitHub 기록 충돌 확인'
+                        : '첫 동기화 방식 선택'}
+                    </h3>
+                    <p className="text-xs text-stone-500 mt-1 leading-relaxed">
+                      {pendingInitialSync.mode === 'conflict'
+                        ? '다른 기기에서 먼저 저장된 최신 변경이 감지되어 자동으로 덮어쓰지 않았습니다. 어떤 기록을 기준으로 맞출지 선택해 주세요.'
+                        : pendingInitialSync.remote
+                        ? 'GitHub 저장소에 이미 백업 파일이 있습니다. 기존 기록이 실수로 덮어쓰이지 않도록 첫 동기화 방향을 선택해 주세요.'
+                        : 'GitHub 저장소에 아직 백업 파일이 없습니다. 현재 이 기기의 기록을 GitHub에 올릴까요?'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPendingInitialSync(null)}
+                    aria-label="닫기"
+                    className="p-1.5 -mr-1.5 -mt-1 rounded-xl text-stone-400 active:bg-stone-100 shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {pendingInitialSync.remote ? (
+                  <div className="p-3 rounded-2xl bg-[#FAF9F6] border border-stone-200 space-y-1">
+                    <p className="text-[11px] font-bold text-stone-700">GitHub 저장소 기록</p>
+                    <p className="text-[11px] text-stone-500">
+                      저장 시각: {pendingInitialSync.remote.summary.exportedAtLabel}
+                    </p>
+                    <p className="text-[11px] text-stone-500">
+                      근력 {pendingInitialSync.remote.summary.strengthSetCount}세트 · 유산소{' '}
+                      {pendingInitialSync.remote.summary.cardioLogCount}건 · 신체{' '}
+                      {pendingInitialSync.remote.summary.bodyLogCount}일
+                    </p>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-2xl bg-[#FAF9F6] border border-stone-200">
+                    <p className="text-[11px] text-stone-500">
+                      원격 파일 없음 · 새 백업 파일({githubSyncConfig.filePath})이 생성됩니다.
+                    </p>
+                  </div>
+                )}
+
+                <div className="space-y-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={handleInitialSyncUpload}
+                    className="w-full py-3 px-4 rounded-xl bg-stone-900 text-white text-xs font-bold flex items-center justify-center gap-2 active:bg-stone-800"
+                  >
+                    <CloudUpload className="w-4 h-4 shrink-0" />
+                    <span>이 기기 기록을 GitHub에 올리기</span>
+                  </button>
+
+                  {pendingInitialSync.remote && (
+                    <button
+                      type="button"
+                      onClick={handleInitialSyncPull}
+                      className="w-full py-3 px-4 rounded-xl bg-stone-100 border border-stone-200 text-stone-800 text-xs font-bold flex items-center justify-center gap-2 active:bg-stone-200/70"
+                    >
+                      <CloudDownload className="w-4 h-4 shrink-0" />
+                      <span>GitHub 기록으로 이 기기 덮어쓰기</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setPendingInitialSync(null)}
+                    className="w-full py-2.5 rounded-xl text-xs font-semibold text-stone-500 active:bg-stone-50"
+                  >
+                    나중에 선택
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {pendingRemoteUpdate && (
+            <ConfirmModal
+              title={
+                pendingRemoteUpdate.source === 'auto'
+                  ? 'GitHub 최신 기록이 있습니다'
+                  : 'GitHub에서 전체 기록 가져오기'
+              }
+              description={`저장 시각: ${pendingRemoteUpdate.summary.exportedAtLabel}\n포함된 기록: 근력 ${pendingRemoteUpdate.summary.strengthSetCount}세트 · 유산소 ${pendingRemoteUpdate.summary.cardioLogCount}건 · 신체 ${pendingRemoteUpdate.summary.bodyLogCount}일\n\n현재 기기의 모든 기록과 설정이 GitHub 백업 내용으로 복원됩니다.`}
+              confirmLabel="가져오기"
+              cancelLabel={pendingRemoteUpdate.source === 'auto' ? '나중에' : '취소'}
+              danger={false}
+              onCancel={handleCancelRemotePull}
+              onConfirm={handleConfirmRemotePull}
+            />
           )}
 
           {toast && (

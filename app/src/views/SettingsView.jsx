@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   ChevronRight,
   Plus,
@@ -15,6 +15,14 @@ import {
   Upload,
   X,
   PersonStanding,
+  Cloud,
+  CloudUpload,
+  CloudDownload,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  Unlink,
+  AlertCircle,
 } from 'lucide-react';
 import {
   PRESET_PART_COLORS,
@@ -22,6 +30,7 @@ import {
   INITIAL_CARDIO_COLOR,
   INITIAL_BODY_BAR_COLOR,
   DEFAULT_BODY_SETTINGS,
+  DEFAULT_GITHUB_SYNC_CONFIG,
   EQUIPMENT_ORDER,
 } from '../constants/tokens';
 import {
@@ -30,7 +39,8 @@ import {
   getCardioStyle,
   formatNumber,
 } from '../utils/workoutUtils';
-import { parseAndValidateBackup } from '../utils/backupUtils';
+import { parseAndValidateBackup, formatExportedAtKorean } from '../utils/backupUtils';
+import { detectDefaultDeviceLabel } from '../utils/githubSyncUtils';
 import {
   WorkoutModeToggle,
   EquipmentBadge,
@@ -73,6 +83,15 @@ export default function SettingsView({
   onResetAllRecords,
   onExportBackup,
   onRestoreBackup,
+  githubSyncConfig = DEFAULT_GITHUB_SYNC_CONFIG,
+  githubSyncStatus = { state: 'idle', code: null, message: '', updatedAt: null },
+  onConnectGitHubSync,
+  onToggleGitHubAutoUpload,
+  onManualGitHubUpload,
+  onManualGitHubPull,
+  onOpenInitialSyncChoice,
+  onResolveGitHubConflict,
+  onDisconnectGitHubSync,
 }) {
   const isDark = theme === 'dark';
   const cardioStyle = getCardioStyle(cardioColor, isDark);
@@ -86,6 +105,67 @@ export default function SettingsView({
   const [isExporting, setIsExporting] = useState(false);
   const [pendingImport, setPendingImport] = useState(null);
   const [importError, setImportError] = useState('');
+
+  // GitHub 자동 백업·동기화 설정 입력 상태
+  const [ghRepo, setGhRepo] = useState(githubSyncConfig?.repo || '');
+  const [ghFilePath, setGhFilePath] = useState(
+    githubSyncConfig?.filePath || DEFAULT_GITHUB_SYNC_CONFIG.filePath
+  );
+  const [ghBranch, setGhBranch] = useState(
+    githubSyncConfig?.branch || DEFAULT_GITHUB_SYNC_CONFIG.branch
+  );
+  const [ghDeviceLabel, setGhDeviceLabel] = useState(
+    githubSyncConfig?.deviceLabel || detectDefaultDeviceLabel()
+  );
+  const [ghToken, setGhToken] = useState(githubSyncConfig?.token || '');
+  const [showGhToken, setShowGhToken] = useState(false);
+  const [isEditingGhConfig, setIsEditingGhConfig] = useState(!githubSyncConfig?.enabled);
+  const [isConnectingGh, setIsConnectingGh] = useState(false);
+  const [ghFormError, setGhFormError] = useState('');
+  const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false);
+
+  useEffect(() => {
+    setGhRepo(githubSyncConfig?.repo || '');
+    setGhFilePath(githubSyncConfig?.filePath || DEFAULT_GITHUB_SYNC_CONFIG.filePath);
+    setGhBranch(githubSyncConfig?.branch || DEFAULT_GITHUB_SYNC_CONFIG.branch);
+    setGhDeviceLabel(githubSyncConfig?.deviceLabel || detectDefaultDeviceLabel());
+    setGhToken(githubSyncConfig?.token || '');
+    if (!githubSyncConfig?.enabled) {
+      setIsEditingGhConfig(true);
+    }
+  }, [
+    githubSyncConfig?.enabled,
+    githubSyncConfig?.repo,
+    githubSyncConfig?.filePath,
+    githubSyncConfig?.branch,
+    githubSyncConfig?.deviceLabel,
+    githubSyncConfig?.token,
+  ]);
+
+  const handleConnectGitHubSubmit = async (e) => {
+    e.preventDefault();
+    if (isConnectingGh) return;
+    setGhFormError('');
+    setIsConnectingGh(true);
+    try {
+      const res = await onConnectGitHubSync?.({
+        repo: ghRepo,
+        filePath: ghFilePath,
+        branch: ghBranch,
+        deviceLabel: ghDeviceLabel,
+        token: ghToken,
+        autoUpload: githubSyncConfig?.autoUpload !== false,
+      });
+      if (!res?.ok) {
+        setGhFormError(res?.error || 'GitHub 연결 확인에 실패했습니다.');
+        return;
+      }
+      setShowGhToken(false);
+      setIsEditingGhConfig(false);
+    } finally {
+      setIsConnectingGh(false);
+    }
+  };
 
   const handleExportClick = async () => {
     if (isExporting) return;
@@ -238,6 +318,7 @@ export default function SettingsView({
               type="button"
               onClick={() => {
                 setImportError('');
+                setGhFormError('');
                 onChangeScreen('dataManagement');
               }}
               className="w-full px-4 py-4 flex items-center justify-between gap-3 active:bg-stone-50 text-left"
@@ -247,9 +328,34 @@ export default function SettingsView({
                   <Database className="w-4 h-4 text-stone-700" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-stone-900">데이터 관리</p>
-                  <p className="text-[11px] text-stone-400 mt-0.5">
-                    전체 기록 저장·불러오기 및 초기화
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-sm font-bold text-stone-900">데이터 관리</p>
+                    {githubSyncConfig?.enabled &&
+                      (githubSyncStatus?.state === 'auth_error' ||
+                        githubSyncStatus?.state === 'error') && (
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 border border-rose-200 text-rose-600">
+                          동기화 오류
+                        </span>
+                      )}
+                    {githubSyncConfig?.enabled && githubSyncStatus?.state === 'conflict' && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 border border-amber-200/70 text-amber-700">
+                        충돌 확인
+                      </span>
+                    )}
+                    {githubSyncConfig?.enabled &&
+                      githubSyncConfig?.needsInitialSyncChoice &&
+                      githubSyncStatus?.state !== 'auth_error' &&
+                      githubSyncStatus?.state !== 'error' &&
+                      githubSyncStatus?.state !== 'conflict' && (
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 border border-amber-200/70 text-amber-700">
+                          첫 동기화
+                        </span>
+                      )}
+                  </div>
+                  <p className="text-[11px] text-stone-400 mt-0.5 truncate">
+                    {githubSyncConfig?.enabled
+                      ? `GitHub 백업 연동 (${githubSyncConfig.repo}) · 파일 백업`
+                      : 'GitHub 동기화 · 파일 저장·불러오기 및 초기화'}
                   </p>
                 </div>
               </div>
@@ -378,6 +484,55 @@ export default function SettingsView({
   }
 
   if (screen === 'dataManagement') {
+    const isConnected = Boolean(githubSyncConfig?.enabled);
+    const isSyncing = githubSyncStatus?.state === 'syncing' || isConnectingGh;
+
+    const getSyncBadge = () => {
+      if (!isConnected) {
+        return {
+          label: '미연결',
+          cls: 'bg-stone-100 border-stone-200 text-stone-500',
+        };
+      }
+      if (isSyncing) {
+        return {
+          label: '동기화 중',
+          cls: 'bg-stone-100 border-stone-200 text-stone-700',
+          spin: true,
+        };
+      }
+      if (githubSyncStatus?.state === 'auth_error') {
+        return {
+          label: '인증 오류',
+          cls: 'bg-rose-50 border-rose-200 text-rose-700',
+        };
+      }
+      if (githubSyncStatus?.state === 'conflict') {
+        return {
+          label: '충돌 발생',
+          cls: 'bg-amber-50 border-amber-200/70 text-amber-700',
+        };
+      }
+      if (githubSyncStatus?.state === 'error') {
+        return {
+          label: '오류',
+          cls: 'bg-rose-50 border-rose-200 text-rose-700',
+        };
+      }
+      if (githubSyncConfig?.needsInitialSyncChoice) {
+        return {
+          label: '첫 동기화 필요',
+          cls: 'bg-amber-50 border-amber-200/70 text-amber-700',
+        };
+      }
+      return {
+        label: '연결됨',
+        cls: 'bg-emerald-50 border-emerald-200 text-emerald-700',
+      };
+    };
+
+    const syncBadge = getSyncBadge();
+
     return (
       <div className="min-h-screen flex flex-col pb-28">
         <header className="sticky top-0 z-20 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-stone-200/80 px-4 py-3 flex items-center gap-2">
@@ -385,6 +540,7 @@ export default function SettingsView({
             type="button"
             onClick={() => {
               setImportError('');
+              setGhFormError('');
               onChangeScreen('main');
             }}
             aria-label="설정으로 돌아가기"
@@ -395,7 +551,7 @@ export default function SettingsView({
           <h1 className="text-base font-bold text-stone-900">데이터 관리</h1>
         </header>
 
-        <main className="px-4 pt-4 space-y-3 flex-1">
+        <main className="px-4 pt-4 space-y-3.5 flex-1">
           {importError && (
             <div className="px-3.5 py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 flex items-start justify-between gap-2">
               <p className="text-xs font-medium leading-relaxed">{importError}</p>
@@ -409,6 +565,322 @@ export default function SettingsView({
               </button>
             </div>
           )}
+
+          {/* GitHub 자동 백업·동기화 섹션 */}
+          <section className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+            <div className="px-4 py-4 flex items-center justify-between gap-2 border-b border-stone-100">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#FAF9F6] border border-stone-200 flex items-center justify-center shrink-0">
+                  <Cloud className="w-4 h-4 text-stone-700" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-stone-900">GitHub 자동 백업·동기화</p>
+                  <p className="text-[11px] text-stone-400 mt-0.5">
+                    Private 저장소에 JSON 스냅샷 동기화
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 ${syncBadge.cls}`}
+              >
+                {syncBadge.spin && <RefreshCw className="w-3 h-3 animate-spin" />}
+                {syncBadge.label}
+              </span>
+            </div>
+
+            <div className="p-4 space-y-3.5">
+              {isConnected && (
+                <>
+                  <div className="p-3 rounded-xl bg-[#FAF9F6] border border-stone-200 space-y-1.5 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-stone-400 shrink-0">저장소</span>
+                      <span className="font-semibold text-stone-800 truncate">
+                        {githubSyncConfig.repo}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-stone-400 shrink-0">파일 · 브랜치</span>
+                      <span className="font-medium text-stone-700 truncate">
+                        {githubSyncConfig.filePath} ({githubSyncConfig.branch})
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-stone-400 shrink-0">기기 라벨</span>
+                      <span className="font-medium text-stone-700 truncate">
+                        {githubSyncConfig.deviceLabel}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-200/70">
+                      <span className="text-stone-400 shrink-0">마지막 업로드</span>
+                      <span className="font-medium text-stone-700 tabular-nums">
+                        {githubSyncConfig.lastUploadedAt
+                          ? formatExportedAtKorean(githubSyncConfig.lastUploadedAt)
+                          : '기록 없음'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-stone-400 shrink-0">마지막 가져오기</span>
+                      <span className="font-medium text-stone-700 tabular-nums">
+                        {githubSyncConfig.lastPulledAt
+                          ? formatExportedAtKorean(githubSyncConfig.lastPulledAt)
+                          : '기록 없음'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {githubSyncConfig.needsInitialSyncChoice && (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200/70 space-y-2">
+                      <p className="text-xs font-medium text-amber-800 leading-relaxed">
+                        첫 동기화 방향을 아직 선택하지 않았습니다. 기존 기록이 실수로 덮어쓰이지
+                        않도록 자동 업로드가 잠시 대기 중입니다.
+                      </p>
+                      <button
+                        type="button"
+                        disabled={isSyncing}
+                        onClick={onOpenInitialSyncChoice}
+                        className="w-full py-2 px-3 rounded-lg bg-stone-900 text-white text-xs font-bold active:bg-stone-800 disabled:opacity-50"
+                      >
+                        첫 동기화 방식 선택하기
+                      </button>
+                    </div>
+                  )}
+
+                  {githubSyncStatus?.message && (
+                    <div
+                      className={`p-3 rounded-xl border space-y-2 ${
+                        githubSyncStatus.state === 'conflict'
+                          ? 'bg-amber-50 border-amber-200/70 text-amber-800'
+                          : 'bg-rose-50 border-rose-200 text-rose-700'
+                      }`}
+                    >
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <p className="text-xs font-medium leading-relaxed">
+                          {githubSyncStatus.message}
+                        </p>
+                      </div>
+                      {githubSyncStatus.state === 'conflict' && (
+                        <button
+                          type="button"
+                          disabled={isSyncing}
+                          onClick={onResolveGitHubConflict}
+                          className="w-full py-2 px-3 rounded-lg bg-stone-900 text-white text-xs font-bold active:bg-stone-800 disabled:opacity-50"
+                        >
+                          충돌 기록 확인 및 선택
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* 자동 업로드 토글 */}
+                  <div className="flex items-center justify-between gap-3 py-1">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-stone-900">자동 업로드</p>
+                      <p className="text-[11px] text-stone-400 mt-0.5">
+                        기록 변경 후 약 12초 뒤 백그라운드 자동 백업
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(githubSyncConfig.autoUpload)}
+                      aria-label="자동 업로드 전환"
+                      onClick={() => onToggleGitHubAutoUpload?.(!githubSyncConfig.autoUpload)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                        githubSyncConfig.autoUpload ? 'bg-stone-900' : 'bg-stone-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                          githubSyncConfig.autoUpload ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {/* 수동 올리기 / 가져오기 버튼 */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={isSyncing}
+                      onClick={onManualGitHubUpload}
+                      className="py-2.5 px-3 rounded-xl bg-stone-900 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:bg-stone-800 disabled:opacity-50"
+                    >
+                      <CloudUpload className="w-4 h-4 shrink-0" />
+                      <span className="truncate">지금 GitHub에 올리기</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSyncing}
+                      onClick={onManualGitHubPull}
+                      className="py-2.5 px-3 rounded-xl bg-stone-100 border border-stone-200 text-stone-800 text-xs font-bold flex items-center justify-center gap-1.5 active:bg-stone-200/70 disabled:opacity-50"
+                    >
+                      <CloudDownload className="w-4 h-4 shrink-0" />
+                      <span className="truncate">GitHub에서 가져오기</span>
+                    </button>
+                  </div>
+
+                  {/* 설정 수정 / 연결 해제 */}
+                  <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGhFormError('');
+                        setIsEditingGhConfig((prev) => !prev);
+                      }}
+                      className="text-xs font-semibold text-stone-600 px-2 py-1.5 -ml-2 rounded-lg active:bg-stone-100"
+                    >
+                      {isEditingGhConfig ? '연결 설정 접기' : '연결 설정 수정'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSyncing}
+                      onClick={() => setShowDisconnectConfirm(true)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 px-2 py-1.5 -mr-2 rounded-lg active:bg-rose-50 disabled:opacity-50"
+                    >
+                      <Unlink className="w-3.5 h-3.5" />
+                      <span>연결 해제</span>
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {(!isConnected || isEditingGhConfig) && (
+                <form
+                  onSubmit={handleConnectGitHubSubmit}
+                  className={`space-y-3 ${isConnected ? 'pt-3 border-t border-stone-100' : ''}`}
+                >
+                  <div>
+                    <label
+                      htmlFor="gh-sync-repo"
+                      className="block text-xs font-semibold text-stone-700 mb-1"
+                    >
+                      저장소 (owner/repo)
+                    </label>
+                    <input
+                      id="gh-sync-repo"
+                      type="text"
+                      value={ghRepo}
+                      onChange={(e) => setGhRepo(e.target.value)}
+                      placeholder="예: davschanki/training-memo-data"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-300 focus:outline-none focus:border-stone-900"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="gh-sync-filepath"
+                      className="block text-xs font-semibold text-stone-700 mb-1"
+                    >
+                      파일명
+                    </label>
+                    <input
+                      id="gh-sync-filepath"
+                      type="text"
+                      value={ghFilePath}
+                      onChange={(e) => setGhFilePath(e.target.value)}
+                      placeholder="training-memo-backup.json"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-300 focus:outline-none focus:border-stone-900"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label
+                        htmlFor="gh-sync-branch"
+                        className="block text-xs font-semibold text-stone-700 mb-1"
+                      >
+                        브랜치
+                      </label>
+                      <input
+                        id="gh-sync-branch"
+                        type="text"
+                        value={ghBranch}
+                        onChange={(e) => setGhBranch(e.target.value)}
+                        placeholder="main"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-300 focus:outline-none focus:border-stone-900"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="gh-sync-device"
+                        className="block text-xs font-semibold text-stone-700 mb-1"
+                      >
+                        기기 라벨
+                      </label>
+                      <input
+                        id="gh-sync-device"
+                        type="text"
+                        value={ghDeviceLabel}
+                        onChange={(e) => setGhDeviceLabel(e.target.value)}
+                        placeholder="예: iPhone"
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-300 focus:outline-none focus:border-stone-900"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="gh-sync-token"
+                      className="block text-xs font-semibold text-stone-700 mb-1"
+                    >
+                      Fine-grained PAT
+                    </label>
+                    <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF9F6] border border-stone-200 focus-within:border-stone-900 transition-colors">
+                      <input
+                        id="gh-sync-token"
+                        type={showGhToken ? 'text' : 'password'}
+                        value={ghToken}
+                        onChange={(e) => setGhToken(e.target.value)}
+                        placeholder="github_pat_..."
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        className="w-full bg-transparent text-base text-stone-900 placeholder:text-stone-300 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowGhToken((prev) => !prev)}
+                        aria-label={showGhToken ? '토큰 숨기기' : '토큰 보기'}
+                        className="p-1 rounded-lg text-stone-400 active:bg-stone-200/60 shrink-0"
+                      >
+                        {showGhToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {ghFormError && (
+                    <div className="px-3 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium leading-relaxed">
+                      {ghFormError}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isConnectingGh || !ghRepo.trim() || !ghToken.trim()}
+                    className="w-full py-3 rounded-xl bg-stone-900 text-white text-xs font-bold active:bg-stone-800 disabled:opacity-45"
+                  >
+                    {isConnectingGh ? '연결 확인 중...' : '연결 확인 및 저장'}
+                  </button>
+
+                  <p className="text-[11px] text-stone-400 leading-relaxed">
+                    토큰은 이 기기의 브라우저(localStorage)에만 별도 저장되며, JSON 백업 파일과
+                    GitHub 업로드 내용에는 절대 포함되지 않습니다.
+                  </p>
+                </form>
+              )}
+            </div>
+          </section>
 
           <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden divide-y divide-stone-100">
             <button
@@ -488,7 +960,7 @@ export default function SettingsView({
           </div>
 
           <p className="text-[11px] text-stone-400 px-1 leading-relaxed">
-            백업 파일에는 근력·유산소·신체 기록, 부위·종목, 루틴, 고정 메모 및 앱 설정이 모두 포함됩니다.
+            백업 파일에는 근력·유산소·신체 기록, 부위·종목, 루틴, 고정 메모 및 앱 설정이 모두 포함됩니다. (GitHub 토큰 정보는 제외)
           </p>
         </main>
 
@@ -510,13 +982,29 @@ export default function SettingsView({
         {showResetConfirm && (
           <ConfirmModal
             title="전체 기록 초기화"
-            description={'저장된 모든 근력·유산소·신체 기록이 삭제됩니다.\n등록한 부위·종목·루틴·고정 메모·기본 BMR·색상 등 설정은 유지됩니다.\n초기화 후에는 복구할 수 없습니다.'}
+            description={'저장된 모든 근력·유산소·신체 기록이 삭제됩니다.\n등록한 부위·종목·루틴·고정 메모·기본 BMR·색상·GitHub 연동 설정은 유지됩니다.\n초기화 후에는 복구할 수 없습니다.'}
             confirmLabel="초기화"
             danger
             onCancel={() => setShowResetConfirm(false)}
             onConfirm={() => {
               setShowResetConfirm(false);
               onResetAllRecords();
+            }}
+          />
+        )}
+
+        {showDisconnectConfirm && (
+          <ConfirmModal
+            title="GitHub 연결 해제"
+            description={'이 기기에 저장된 GitHub 토큰과 연동 설정을 삭제합니다.\n이 기기의 운동·신체 기록과 GitHub 저장소의 기존 백업 파일은 그대로 유지됩니다.'}
+            confirmLabel="연결 해제"
+            danger
+            onCancel={() => setShowDisconnectConfirm(false)}
+            onConfirm={() => {
+              setShowDisconnectConfirm(false);
+              setGhFormError('');
+              setShowGhToken(false);
+              onDisconnectGitHubSync?.();
             }}
           />
         )}
