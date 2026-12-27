@@ -776,11 +776,8 @@ export default function HomeCalendarView({
                 className="w-full text-left active:bg-stone-50 transition-colors"
               >
                 {!todayBodySummary.hasBody ? (
-                  <div className="px-4 py-5 text-center space-y-1">
+                  <div className="px-4 py-5 text-center">
                     <p className="text-xs text-stone-400">오늘 기록된 신체 데이터가 없습니다.</p>
-                    <p className="text-[11px] font-medium text-stone-500">
-                      탭하여 체중 · 식단 기록하기
-                    </p>
                   </div>
                 ) : (
                   <div className="px-3.5 pb-3.5 pt-0.5 space-y-2">

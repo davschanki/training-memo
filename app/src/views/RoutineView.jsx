@@ -582,9 +582,6 @@ export default function RoutineView({
                       const isStrength = it.type === 'strength';
                       const ex = isStrength ? exerciseMap[it.exerciseId] : cardioMap[it.exerciseId];
                       if (!ex) return null;
-                      const barHex = isStrength
-                        ? getEquipmentStyle(ex.equipment, equipmentColors, isDark).barHex
-                        : cardioStyle.barHex;
                       const dotHex = isStrength
                         ? getBodyPartHexColor(ex.bodyPart, bodyPartColors)
                         : cardioStyle.dotHex;
@@ -601,7 +598,6 @@ export default function RoutineView({
                               ? 'bg-white shadow-lg ring-1 ring-stone-300 relative z-20 scale-[1.01]'
                               : 'bg-[#FAF9F6]/60'
                           }`}
-                          style={{ borderLeft: `3px solid ${barHex}` }}
                         >
                           {items.length >= 2 && (
                             <div

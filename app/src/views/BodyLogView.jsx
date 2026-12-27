@@ -544,10 +544,7 @@ export default function BodyLogView({
         </section>
 
         {/* 수치 입력 폼 */}
-        <section
-          className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden"
-          style={{ borderTop: `3px solid ${barColor}` }}
-        >
+        <section className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
           <div className="px-3.5 py-2.5 border-b border-stone-100 flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-stone-900">신체 · 식단 기록</span>
             <div className="flex items-center gap-1.5 shrink-0">
