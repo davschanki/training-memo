@@ -290,7 +290,7 @@ export default function SettingsView({
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-stone-900">디스플레이</p>
                   <p className="text-[11px] text-stone-400 mt-0.5">
-                    라이트/다크 모드 설정
+                    라이트 / 다크모드 설정
                   </p>
                 </div>
               </div>
