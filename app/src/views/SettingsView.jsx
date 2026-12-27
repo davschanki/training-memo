@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   ChevronRight,
+  ChevronDown,
   Plus,
   Calendar,
   Palette,
@@ -119,6 +120,7 @@ export default function SettingsView({
   );
   const [ghToken, setGhToken] = useState(githubSyncConfig?.token || '');
   const [showGhToken, setShowGhToken] = useState(false);
+  const [isGhDetailsOpen, setIsGhDetailsOpen] = useState(false);
   const [isEditingGhConfig, setIsEditingGhConfig] = useState(!githubSyncConfig?.enabled);
   const [isConnectingGh, setIsConnectingGh] = useState(false);
   const [ghFormError, setGhFormError] = useState('');
@@ -591,41 +593,69 @@ export default function SettingsView({
             <div className="p-4 space-y-3.5">
               {isConnected && (
                 <>
-                  <div className="p-3 rounded-xl bg-[#FAF9F6] border border-stone-200 space-y-1.5 text-[11px]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-stone-400 shrink-0">저장소</span>
-                      <span className="font-semibold text-stone-800 truncate">
-                        {githubSyncConfig.repo}
-                      </span>
+                  {/* 저장소 정보 (평상시 접힘, 우측 상단 연필 아이콘으로 연결 설정 편집) */}
+                  <div className="rounded-xl bg-[#FAF9F6] border border-stone-200 overflow-hidden">
+                    <div className="flex items-center justify-between gap-1 px-3 py-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsGhDetailsOpen((prev) => !prev)}
+                        aria-expanded={isGhDetailsOpen}
+                        className="flex-1 min-w-0 flex items-center gap-1.5 py-0.5 text-left"
+                      >
+                        <span className="text-xs font-semibold text-stone-700">저장소 정보</span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-stone-400 transition-transform ${
+                            isGhDetailsOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGhFormError('');
+                          setIsEditingGhConfig((prev) => !prev);
+                        }}
+                        aria-label={isEditingGhConfig ? '연결 설정 편집 닫기' : '연결 설정 수정'}
+                        className={`p-1.5 -mr-1 rounded-lg transition-colors shrink-0 ${
+                          isEditingGhConfig
+                            ? 'bg-stone-900 text-white'
+                            : 'text-stone-400 active:bg-stone-200/60'
+                        }`}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-stone-400 shrink-0">파일 · 브랜치</span>
-                      <span className="font-medium text-stone-700 truncate">
-                        {githubSyncConfig.filePath} ({githubSyncConfig.branch})
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-stone-400 shrink-0">기기 라벨</span>
-                      <span className="font-medium text-stone-700 truncate">
-                        {githubSyncConfig.deviceLabel}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-200/70">
-                      <span className="text-stone-400 shrink-0">마지막 업로드</span>
-                      <span className="font-medium text-stone-700 tabular-nums">
-                        {githubSyncConfig.lastUploadedAt
-                          ? formatExportedAtKorean(githubSyncConfig.lastUploadedAt)
-                          : '기록 없음'}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-stone-400 shrink-0">마지막 가져오기</span>
-                      <span className="font-medium text-stone-700 tabular-nums">
-                        {githubSyncConfig.lastPulledAt
-                          ? formatExportedAtKorean(githubSyncConfig.lastPulledAt)
-                          : '기록 없음'}
-                      </span>
-                    </div>
+
+                    {isGhDetailsOpen && (
+                      <div className="px-3 pb-3 pt-2 border-t border-stone-200/70 space-y-1.5 text-[11px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-stone-400 shrink-0">저장소</span>
+                          <span className="font-semibold text-stone-800 truncate">
+                            {githubSyncConfig.repo}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-stone-400 shrink-0">파일 · 브랜치</span>
+                          <span className="font-medium text-stone-700 truncate">
+                            {githubSyncConfig.filePath} ({githubSyncConfig.branch})
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-stone-400 shrink-0">기기 라벨</span>
+                          <span className="font-medium text-stone-700 truncate">
+                            {githubSyncConfig.deviceLabel}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-200/70">
+                          <span className="text-stone-400 shrink-0">마지막 가져오기</span>
+                          <span className="font-medium text-stone-700 tabular-nums">
+                            {githubSyncConfig.lastPulledAt
+                              ? formatExportedAtKorean(githubSyncConfig.lastPulledAt)
+                              : '기록 없음'}
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {githubSyncConfig.needsInitialSyncChoice && (
@@ -698,40 +728,41 @@ export default function SettingsView({
                     </button>
                   </div>
 
-                  {/* 수동 올리기 / 가져오기 버튼 */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={isSyncing}
-                      onClick={onManualGitHubUpload}
-                      className="py-2.5 px-3 rounded-xl bg-stone-900 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:bg-stone-800 disabled:opacity-50"
-                    >
-                      <CloudUpload className="w-4 h-4 shrink-0" />
-                      <span className="truncate">지금 GitHub에 올리기</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isSyncing}
-                      onClick={onManualGitHubPull}
-                      className="py-2.5 px-3 rounded-xl bg-stone-100 border border-stone-200 text-stone-800 text-xs font-bold flex items-center justify-center gap-1.5 active:bg-stone-200/70 disabled:opacity-50"
-                    >
-                      <CloudDownload className="w-4 h-4 shrink-0" />
-                      <span className="truncate">GitHub에서 가져오기</span>
-                    </button>
+                  {/* 수동 올리기 / 가져오기 버튼 + 마지막 업로드 */}
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={isSyncing}
+                        onClick={onManualGitHubUpload}
+                        className="py-2.5 px-3 rounded-xl bg-stone-900 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:bg-stone-800 disabled:opacity-50"
+                      >
+                        <CloudUpload className="w-4 h-4 shrink-0" />
+                        <span className="truncate">지금 GitHub에 올리기</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSyncing}
+                        onClick={onManualGitHubPull}
+                        className="py-2.5 px-3 rounded-xl bg-stone-100 border border-stone-200 text-stone-800 text-xs font-bold flex items-center justify-center gap-1.5 active:bg-stone-200/70 disabled:opacity-50"
+                      >
+                        <CloudDownload className="w-4 h-4 shrink-0" />
+                        <span className="truncate">GitHub에서 가져오기</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 px-1 text-[11px]">
+                      <span className="text-stone-400">마지막 업로드</span>
+                      <span className="font-medium text-stone-700 tabular-nums">
+                        {githubSyncConfig.lastUploadedAt
+                          ? formatExportedAtKorean(githubSyncConfig.lastUploadedAt)
+                          : '기록 없음'}
+                      </span>
+                    </div>
                   </div>
 
-                  {/* 설정 수정 / 연결 해제 */}
-                  <div className="flex items-center justify-between pt-2 border-t border-stone-100">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setGhFormError('');
-                        setIsEditingGhConfig((prev) => !prev);
-                      }}
-                      className="text-xs font-semibold text-stone-600 px-2 py-1.5 -ml-2 rounded-lg active:bg-stone-100"
-                    >
-                      {isEditingGhConfig ? '연결 설정 접기' : '연결 설정 수정'}
-                    </button>
+                  {/* 연결 해제 */}
+                  <div className="flex items-center justify-end pt-2 border-t border-stone-100">
                     <button
                       type="button"
                       disabled={isSyncing}
