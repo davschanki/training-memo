@@ -267,7 +267,7 @@ export default function SettingsView({
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-stone-900">신체 설정</p>
                   <p className="text-[11px] text-stone-400 mt-0.5 truncate">
-                    기본 BMR {bodySettings.baseBmr ? `${formatNumber(bodySettings.baseBmr)}kcal` : '미설정'} · 캘린더 바 색상
+                    기본 BMR 설정 · 캘린더 바 색상 설정
                   </p>
                 </div>
               </div>
@@ -290,7 +290,7 @@ export default function SettingsView({
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-stone-900">디스플레이</p>
                   <p className="text-[11px] text-stone-400 mt-0.5">
-                    {isDark ? '다크 모드' : '라이트 모드'}
+                    라이트/다크 모드 설정
                   </p>
                 </div>
               </div>
@@ -309,7 +309,7 @@ export default function SettingsView({
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-stone-900">캘린더</p>
                   <p className="text-[11px] text-stone-400 mt-0.5">
-                    한 주의 시작 · {weekStartDay === 1 ? '월요일' : '일요일'}
+                    한주의 시작 요일 설정
                   </p>
                 </div>
               </div>
@@ -355,9 +355,7 @@ export default function SettingsView({
                       )}
                   </div>
                   <p className="text-[11px] text-stone-400 mt-0.5 truncate">
-                    {githubSyncConfig?.enabled
-                      ? `GitHub 백업 연동 (${githubSyncConfig.repo}) · 파일 백업`
-                      : 'GitHub 동기화 · 파일 저장·불러오기 및 초기화'}
+                    GitHub 백업 · 데이터 저장 및 불러오기
                   </p>
                 </div>
               </div>
