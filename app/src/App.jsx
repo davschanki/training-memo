@@ -2486,17 +2486,34 @@ export default function App() {
                   activeTab === 'analysis' ? 'text-stone-900' : 'text-stone-400'
                 }`}
               >
-                {analysisMode === 'body' ? (
-                  <HeartPulse
-                    className="w-[19px] h-[19px] shrink-0"
-                    strokeWidth={activeTab === 'analysis' ? 2.4 : 1.8}
-                  />
-                ) : (
-                  <BarChart2
-                    className="w-[19px] h-[19px] shrink-0"
-                    strokeWidth={activeTab === 'analysis' ? 2.4 : 1.8}
-                  />
-                )}
+                <div className="relative flex items-center justify-center">
+                  {analysisMode === 'body' ? (
+                    <HeartPulse
+                      className="w-[19px] h-[19px] shrink-0"
+                      strokeWidth={activeTab === 'analysis' ? 2.4 : 1.8}
+                    />
+                  ) : (
+                    <BarChart2
+                      className="w-[19px] h-[19px] shrink-0"
+                      strokeWidth={activeTab === 'analysis' ? 2.4 : 1.8}
+                    />
+                  )}
+                  <span
+                    aria-hidden="true"
+                    className="absolute -right-2.5 top-1/2 -translate-y-1/2 flex flex-col gap-[3px]"
+                  >
+                    <span
+                      className={`w-[5px] h-[5px] rounded-full border border-current transition-all ${
+                        analysisMode === 'body' ? 'bg-current' : 'bg-transparent opacity-45'
+                      }`}
+                    />
+                    <span
+                      className={`w-[5px] h-[5px] rounded-full border border-current transition-all ${
+                        analysisMode === 'training' ? 'bg-current' : 'bg-transparent opacity-45'
+                      }`}
+                    />
+                  </span>
+                </div>
                 <span
                   className={`text-[10px] leading-none whitespace-nowrap tracking-tight ${
                     activeTab === 'analysis' ? 'font-bold' : 'font-medium'
