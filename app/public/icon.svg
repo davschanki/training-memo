@@ -1,0 +1,76 @@
+<svg id="icon-svg" viewBox="0 0 1024 1024" width="1024" height="1024" xmlns="http://www.w3.org/2000/svg">
+  <!-- Background -->
+  <rect x="0" y="0" width="1024" height="1024" fill="#F4F3EE" />
+  <!-- Outer Radial Gauge Ticks (60 ticks, 12 major / 48 minor) -->
+  <g id="gauge-ticks">
+    <rect x="498" y="132" width="28" height="72" fill="#1B1B1D" transform="rotate(0 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(6 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(12 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(18 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(24 512 512)" />
+    <rect x="498" y="132" width="28" height="72" fill="#1B1B1D" transform="rotate(30 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(36 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(42 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(48 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(54 512 512)" />
+    <rect x="498" y="132" width="28" height="72" fill="#1B1B1D" transform="rotate(60 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(66 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(72 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(78 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(84 512 512)" />
+    <rect x="498" y="132" width="28" height="72" fill="#1B1B1D" transform="rotate(90 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(96 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(102 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(108 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(114 512 512)" />
+    <rect x="498" y="132" width="28" height="72" fill="#1B1B1D" transform="rotate(120 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(126 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(132 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(138 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(144 512 512)" />
+    <rect x="498" y="132" width="28" height="72" fill="#1B1B1D" transform="rotate(150 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(156 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(162 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(168 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(174 512 512)" />
+    <rect x="498" y="132" width="28" height="72" fill="#1B1B1D" transform="rotate(180 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(186 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(192 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(198 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(204 512 512)" />
+    <rect x="498" y="132" width="28" height="72" fill="#1B1B1D" transform="rotate(210 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(216 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(222 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(228 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(234 512 512)" />
+    <rect x="498" y="132" width="28" height="72" fill="#1B1B1D" transform="rotate(240 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(246 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(252 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(258 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(264 512 512)" />
+    <rect x="498" y="132" width="28" height="72" fill="#1B1B1D" transform="rotate(270 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(276 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(282 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(288 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(294 512 512)" />
+    <rect x="498" y="132" width="28" height="72" fill="#1B1B1D" transform="rotate(300 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(306 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(312 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(318 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(324 512 512)" />
+    <rect x="498" y="132" width="28" height="72" fill="#1B1B1D" transform="rotate(330 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(336 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(342 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(348 512 512)" />
+    <rect x="505" y="132" width="14" height="40" fill="#1B1B1D" transform="rotate(354 512 512)" />
+  </g>
+  <!-- Inner Concentric Rings -->
+  <g id="concentric-rings" fill="none" stroke="#1B1B1D" stroke-width="28">
+    <circle cx="512" cy="512" r="208" />
+    <circle cx="512" cy="512" r="92" />
+  </g>
+  <!-- Signal-Orange Indicator Needle (Exact Parallel Shaft + Pointed Tip) -->
+  <polygon id="indicator-needle" points="496,512 496,254 512,220 528,254 528,512" fill="#EA580C" transform="rotate(45 512 512)" />
+  <!-- Center Hub Dot -->
+  <circle id="center-hub" cx="512" cy="512" r="28" fill="#1B1B1D" />
+</svg>
