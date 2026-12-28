@@ -378,3 +378,45 @@ export function getFieldPrefsForExercise(exerciseId, cardioFieldPrefs) {
     calories: stored?.calories !== false,
   };
 }
+
+export function createEmptyWeeklyDays() {
+  return { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
+}
+
+export function normalizeWeeklyDays(rawDays) {
+  const days = createEmptyWeeklyDays();
+  if (!rawDays || typeof rawDays !== 'object' || Array.isArray(rawDays)) return days;
+  for (let dow = 0; dow <= 6; dow += 1) {
+    const raw = rawDays[dow] ?? rawDays[String(dow)];
+    if (Array.isArray(raw)) {
+      days[dow] = raw.filter((it) => it && typeof it === 'object');
+    }
+  }
+  return days;
+}
+
+export function normalizeSavedRoutine(preset) {
+  if (!preset || typeof preset !== 'object') return null;
+  if (preset.days && typeof preset.days === 'object' && !Array.isArray(preset.days)) {
+    return {
+      id: preset.id,
+      name: preset.name || '',
+      days: normalizeWeeklyDays(preset.days),
+    };
+  }
+  // 기존 단일 요일 저장 루틴(items 배열) 하위 호환 마이그레이션 (월요일에 배치)
+  const days = createEmptyWeeklyDays();
+  if (Array.isArray(preset.items)) {
+    days[1] = preset.items.filter((it) => it && typeof it === 'object');
+  }
+  return {
+    id: preset.id,
+    name: preset.name || '',
+    days,
+  };
+}
+
+export function normalizeSavedRoutinesList(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map(normalizeSavedRoutine).filter(Boolean);
+}

@@ -8,6 +8,8 @@ import {
   getBodyPartHexColor,
   getCardioStyle,
   getOrderedWeekdays,
+  createEmptyWeeklyDays,
+  normalizeWeeklyDays,
 } from '../utils/workoutUtils';
 import { ConfirmModal } from '../components/CommonComponents';
 import RoutineItemModal from '../components/RoutineItemModal';
@@ -26,7 +28,7 @@ export default function SavedRoutinesView({
   onCreatePreset,
   onUpdatePreset,
   onDeletePreset,
-  onApplyPresetToDays,
+  onApplyWeeklyPreset,
   backActionRef,
 }) {
   const orderedDows = useMemo(() => getOrderedWeekdays(weekStartDay), [weekStartDay]);
@@ -34,10 +36,10 @@ export default function SavedRoutinesView({
 
   const [editingPresetId, setEditingPresetId] = useState(null); // null | 'new' | presetId
   const [draftName, setDraftName] = useState('');
-  const [draftItems, setDraftItems] = useState([]);
+  const [draftDays, setDraftDays] = useState(() => createEmptyWeeklyDays());
+  const [editingDow, setEditingDow] = useState(() => getOrderedWeekdays(weekStartDay)[0]);
   const [itemModal, setItemModal] = useState(null);
   const [applyTarget, setApplyTarget] = useState(null);
-  const [selectedApplyDows, setSelectedApplyDows] = useState([]);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
 
   useEffect(() => {
@@ -72,41 +74,92 @@ export default function SavedRoutinesView({
     return map;
   }, [cardioExercises]);
 
+  const getValidItems = (items) =>
+    (items || []).filter((it) =>
+      it.type === 'strength' ? Boolean(exerciseMap[it.exerciseId]) : Boolean(cardioMap[it.exerciseId])
+    );
+
+  const getDotsForItems = (items) => {
+    const valid = getValidItems(items);
+    const partSet = new Set();
+    let hasCardio = false;
+    valid.forEach((it) => {
+      if (it.type === 'strength' && exerciseMap[it.exerciseId]) {
+        partSet.add(exerciseMap[it.exerciseId].bodyPart);
+      } else if (it.type === 'cardio' && cardioMap[it.exerciseId]) {
+        hasCardio = true;
+      }
+    });
+    const dots = bodyParts
+      .filter((p) => partSet.has(p))
+      .map((p) => ({ key: p, hex: getBodyPartHexColor(p, bodyPartColors) }));
+    if (hasCardio) dots.push({ key: 'cardio', hex: cardioStyle.dotHex });
+    return dots;
+  };
+
+  const getPresetSummary = (preset) => {
+    const days = normalizeWeeklyDays(preset.days);
+    let activeDays = 0;
+    let totalItems = 0;
+    for (let dow = 0; dow <= 6; dow += 1) {
+      const valid = getValidItems(days[dow]);
+      if (valid.length > 0) {
+        activeDays += 1;
+        totalItems += valid.length;
+      }
+    }
+    return { days, activeDays, totalItems };
+  };
+
   const startCreate = () => {
     setEditingPresetId('new');
     setDraftName('');
-    setDraftItems([]);
+    setDraftDays(createEmptyWeeklyDays());
+    setEditingDow(orderedDows[0]);
   };
 
   const startEdit = (preset) => {
+    const normalized = normalizeWeeklyDays(preset.days);
+    const cloned = createEmptyWeeklyDays();
+    for (let dow = 0; dow <= 6; dow += 1) {
+      cloned[dow] = normalized[dow].map((it) => ({ ...it }));
+    }
     setEditingPresetId(preset.id);
     setDraftName(preset.name);
-    setDraftItems(preset.items.map((it) => ({ ...it })));
+    setDraftDays(cloned);
+    const firstActiveDow = orderedDows.find((dow) => cloned[dow].length > 0);
+    setEditingDow(firstActiveDow !== undefined ? firstActiveDow : orderedDows[0]);
   };
 
   const handleSaveDraft = () => {
     const trimmed = draftName.trim();
     if (!trimmed) return;
     if (editingPresetId === 'new') {
-      onCreatePreset(trimmed, draftItems);
+      onCreatePreset(trimmed, draftDays);
     } else if (editingPresetId) {
-      onUpdatePreset(editingPresetId, trimmed, draftItems);
+      onUpdatePreset(editingPresetId, trimmed, draftDays);
     }
     setEditingPresetId(null);
   };
 
-  const moveDraftItem = (idx, delta) => {
-    setDraftItems((prev) => {
+  const moveDraftItem = (dow, idx, delta) => {
+    setDraftDays((prev) => {
+      const list = [...(prev[dow] || [])];
       const target = idx + delta;
-      if (target < 0 || target >= prev.length) return prev;
-      const next = [...prev];
-      const [moved] = next.splice(idx, 1);
-      next.splice(target, 0, moved);
-      return next;
+      if (target < 0 || target >= list.length) return prev;
+      const [moved] = list.splice(idx, 1);
+      list.splice(target, 0, moved);
+      return { ...prev, [dow]: list };
     });
   };
 
   if (editingPresetId !== null) {
+    const currentDayItems = getValidItems(draftDays[editingDow]);
+    const totalDraftItems = orderedDows.reduce(
+      (sum, dow) => sum + getValidItems(draftDays[dow]).length,
+      0
+    );
+
     return (
       <div className="min-h-screen flex flex-col pb-28">
         <header className="sticky top-0 z-20 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-stone-200/80 px-4 py-3 flex items-center justify-between gap-2">
@@ -120,7 +173,7 @@ export default function SavedRoutinesView({
               <ArrowLeft className="w-5 h-5" />
             </button>
             <h1 className="text-base font-bold text-stone-900">
-              {editingPresetId === 'new' ? '새 루틴 만들기' : '루틴 편집'}
+              {editingPresetId === 'new' ? '새 주간 루틴 만들기' : '주간 루틴 편집'}
             </h1>
           </div>
           <button
@@ -135,22 +188,75 @@ export default function SavedRoutinesView({
 
         <main className="px-4 pt-4 space-y-4 flex-1">
           <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-2 shadow-sm">
-            <label className="block text-xs font-bold text-stone-700">루틴 이름</label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-xs font-bold text-stone-700">주간 루틴 이름</label>
+              <span className="text-[11px] text-stone-400 tabular-nums">총 {totalDraftItems}종목</span>
+            </div>
             <input
               type="text"
               value={draftName}
               onChange={(e) => setDraftName(e.target.value)}
-              placeholder="ex) 상체 A 루틴"
+              placeholder="ex) 주 4회 상하체 분할"
               className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
             />
           </div>
 
+          {/* 요일 선택 바 */}
+          <div className="bg-white rounded-2xl border border-stone-200 shadow-sm p-1.5">
+            <div className="grid grid-cols-7 gap-1">
+              {orderedDows.map((dow) => {
+                const isSelected = editingDow === dow;
+                const dots = getDotsForItems(draftDays[dow]);
+                return (
+                  <button
+                    key={dow}
+                    type="button"
+                    onClick={() => setEditingDow(dow)}
+                    className={`py-2 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors border ${
+                      isSelected
+                        ? 'border-stone-800 bg-stone-50/80'
+                        : 'border-transparent active:bg-stone-100'
+                    }`}
+                  >
+                    <span
+                      className={`text-xs ${
+                        dow === 0
+                          ? 'text-rose-500 font-semibold'
+                          : dow === 6
+                          ? 'text-blue-500 font-semibold'
+                          : isSelected
+                          ? 'text-stone-900 font-bold'
+                          : 'text-stone-600 font-medium'
+                      }`}
+                    >
+                      {WEEKDAY_LABELS[dow]}
+                    </span>
+                    <div className="flex items-center justify-center gap-0.5 h-2 flex-wrap max-w-[26px]">
+                      {dots.slice(0, 3).map((d) => (
+                        <span
+                          key={d.key}
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: d.hex }}
+                        />
+                      ))}
+                      {dots.length > 3 && (
+                        <span className="text-[7px] leading-none text-stone-400 font-bold">+</span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <section className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
             <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between">
-              <span className="text-xs font-bold text-stone-800">구성 종목 ({draftItems.length})</span>
+              <span className="text-xs font-bold text-stone-800">
+                {WEEKDAY_LABELS[editingDow]}요일 종목 ({currentDayItems.length})
+              </span>
               <button
                 type="button"
-                onClick={() => setItemModal({ mode: 'add' })}
+                onClick={() => setItemModal({ mode: 'add', dow: editingDow })}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-900 text-white text-[11px] font-bold"
               >
                 <Plus className="w-3 h-3" strokeWidth={2.5} />
@@ -158,13 +264,13 @@ export default function SavedRoutinesView({
               </button>
             </div>
 
-            {draftItems.length === 0 ? (
+            {currentDayItems.length === 0 ? (
               <div className="px-4 py-8 text-center text-xs text-stone-400">
-                종목을 추가해 루틴을 구성해 보세요.
+                {WEEKDAY_LABELS[editingDow]}요일에 등록된 운동이 없습니다.
               </div>
             ) : (
               <div className="divide-y divide-stone-100">
-                {draftItems.map((it, idx) => {
+                {currentDayItems.map((it, idx) => {
                   const isStrength = it.type === 'strength';
                   const ex = isStrength ? exerciseMap[it.exerciseId] : cardioMap[it.exerciseId];
                   if (!ex) return null;
@@ -177,7 +283,7 @@ export default function SavedRoutinesView({
                       <div className="flex flex-col shrink-0">
                         <button
                           type="button"
-                          onClick={() => moveDraftItem(idx, -1)}
+                          onClick={() => moveDraftItem(editingDow, idx, -1)}
                           disabled={idx === 0}
                           className="p-0.5 text-stone-400 disabled:opacity-25"
                         >
@@ -185,8 +291,8 @@ export default function SavedRoutinesView({
                         </button>
                         <button
                           type="button"
-                          onClick={() => moveDraftItem(idx, 1)}
-                          disabled={idx === draftItems.length - 1}
+                          onClick={() => moveDraftItem(editingDow, idx, 1)}
+                          disabled={idx === currentDayItems.length - 1}
                           className="p-0.5 text-stone-400 disabled:opacity-25"
                         >
                           <ChevronDown className="w-3.5 h-3.5" />
@@ -194,7 +300,9 @@ export default function SavedRoutinesView({
                       </div>
                       <button
                         type="button"
-                        onClick={() => setItemModal({ mode: 'edit', index: idx, item: it })}
+                        onClick={() =>
+                          setItemModal({ mode: 'edit', dow: editingDow, index: idx, item: it })
+                        }
                         className="flex-1 min-w-0 text-left"
                       >
                         <div className="flex items-center gap-1.5">
@@ -229,7 +337,12 @@ export default function SavedRoutinesView({
                       <button
                         type="button"
                         onClick={() =>
-                          setDraftItems((prev) => prev.filter((item) => item.id !== it.id))
+                          setDraftDays((prev) => ({
+                            ...prev,
+                            [editingDow]: (prev[editingDow] || []).filter(
+                              (item) => item.id !== it.id
+                            ),
+                          }))
                         }
                         className="p-1.5 text-stone-300 active:text-rose-500"
                       >
@@ -256,12 +369,19 @@ export default function SavedRoutinesView({
             isDark={isDark}
             onClose={() => setItemModal(null)}
             onSubmit={(payload) => {
+              const targetDow = itemModal.dow;
               if (itemModal.mode === 'add') {
-                setDraftItems((prev) => [...prev, payload]);
+                setDraftDays((prev) => ({
+                  ...prev,
+                  [targetDow]: [...(prev[targetDow] || []), payload],
+                }));
               } else {
-                setDraftItems((prev) =>
-                  prev.map((it, i) => (i === itemModal.index ? payload : it))
-                );
+                setDraftDays((prev) => ({
+                  ...prev,
+                  [targetDow]: (prev[targetDow] || []).map((it) =>
+                    it.id === payload.id ? payload : it
+                  ),
+                }));
               }
             }}
           />
@@ -282,7 +402,7 @@ export default function SavedRoutinesView({
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <h1 className="text-base font-bold text-stone-900">저장 루틴</h1>
+          <h1 className="text-base font-bold text-stone-900">저장 주간 루틴</h1>
         </div>
         <button
           type="button"
@@ -297,94 +417,104 @@ export default function SavedRoutinesView({
       <main className="px-4 pt-4 space-y-3 flex-1">
         {savedRoutines.length === 0 ? (
           <div className="mt-16 text-center text-xs text-stone-400">
-            저장된 루틴이 없습니다. 우측 상단 버튼으로 새 루틴을 만들어 보세요.
+            저장된 주간 루틴이 없습니다.
+            <br />
+            주간 보드에서 저장하거나 우측 상단 버튼으로 새 루틴을 만들어 보세요.
           </div>
         ) : (
-          savedRoutines.map((preset) => (
-            <section
-              key={preset.id}
-              className="bg-white rounded-2xl border border-stone-200 shadow-sm p-4 space-y-3"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h2 className="text-sm font-bold text-stone-900 truncate">{preset.name}</h2>
-                  <p className="text-[11px] text-stone-400 tabular-nums mt-0.5">
-                    {preset.items.length}종목
-                  </p>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => startEdit(preset)}
-                    aria-label={`${preset.name} 편집`}
-                    className="p-2 rounded-xl text-stone-500 active:bg-stone-100"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteConfirm(preset)}
-                    aria-label={`${preset.name} 삭제`}
-                    className="p-2 rounded-xl text-stone-400 active:text-rose-600 active:bg-rose-50"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+          savedRoutines.map((preset) => {
+            const { days, activeDays, totalItems } = getPresetSummary(preset);
 
-              <div className="flex flex-wrap gap-1.5">
-                {preset.items.map((it) => {
-                  const isStrength = it.type === 'strength';
-                  const ex = isStrength ? exerciseMap[it.exerciseId] : cardioMap[it.exerciseId];
-                  if (!ex) return null;
-                  const dotHex = isStrength
-                    ? getBodyPartHexColor(ex.bodyPart, bodyPartColors)
-                    : cardioStyle.dotHex;
-                  return (
-                    <span
-                      key={it.id}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FAF9F6] border border-stone-200/70 text-[11px] text-stone-700"
-                    >
-                      <span
-                        className="w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: dotHex }}
-                      />
-                      <span className="font-semibold">{ex.name}</span>
-                      <span className="text-stone-400 tabular-nums">
-                        {isStrength
-                          ? isDurationExercise(ex)
-                            ? `${it.targetSets}세트${
-                                it.targetDurationSeconds > 0
-                                  ? `·${formatDurationSeconds(it.targetDurationSeconds)}`
-                                  : ''
-                              }`
-                            : `${it.targetSets}×${it.targetReps}`
-                          : [
-                              ex.zone && CARDIO_ZONE_META[ex.zone]
-                                ? CARDIO_ZONE_META[ex.zone].shortLabel
-                                : '',
-                              formatDuration(it.targetDurationMinutes),
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                      </span>
-                    </span>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setApplyTarget(preset);
-                  setSelectedApplyDows([]);
-                }}
-                className="w-full py-2 rounded-xl bg-[#FAF9F6] border border-stone-200 text-xs font-bold text-stone-700 active:bg-stone-100"
+            return (
+              <section
+                key={preset.id}
+                className="bg-white rounded-2xl border border-stone-200 shadow-sm p-4 space-y-3"
               >
-                요일에 적용하기
-              </button>
-            </section>
-          ))
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-bold text-stone-900 truncate">{preset.name}</h2>
+                    <p className="text-[11px] text-stone-400 tabular-nums mt-0.5">
+                      운동 {activeDays}일 · 총 {totalItems}종목
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(preset)}
+                      aria-label={`${preset.name} 편집`}
+                      className="p-2 rounded-xl text-stone-500 active:bg-stone-100"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteConfirm(preset)}
+                      aria-label={`${preset.name} 삭제`}
+                      className="p-2 rounded-xl text-stone-400 active:text-rose-600 active:bg-rose-50"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* 7일 주간 구성 미니 요약 */}
+                <div className="grid grid-cols-7 gap-1 p-1.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                  {orderedDows.map((dow) => {
+                    const dots = getDotsForItems(days[dow]);
+                    const hasItems = dots.length > 0;
+                    return (
+                      <div
+                        key={dow}
+                        className="py-1 rounded-lg flex flex-col items-center justify-center gap-1"
+                      >
+                        <span
+                          className={`text-[10px] leading-none ${
+                            !hasItems
+                              ? 'text-stone-300 font-medium'
+                              : dow === 0
+                              ? 'text-rose-500 font-bold'
+                              : dow === 6
+                              ? 'text-blue-500 font-bold'
+                              : 'text-stone-700 font-bold'
+                          }`}
+                        >
+                          {WEEKDAY_LABELS[dow]}
+                        </span>
+                        <div className="flex items-center justify-center gap-0.5 h-2">
+                          {hasItems ? (
+                            <>
+                              {dots.slice(0, 3).map((d) => (
+                                <span
+                                  key={d.key}
+                                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: d.hex }}
+                                />
+                              ))}
+                              {dots.length > 3 && (
+                                <span className="text-[7px] leading-none text-stone-400 font-bold">
+                                  +
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="w-1 h-1 rounded-full bg-stone-300 opacity-50" />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setApplyTarget(preset)}
+                  className="w-full py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-xs font-bold text-stone-700 active:bg-stone-100"
+                >
+                  주간 루틴에 적용하기
+                </button>
+              </section>
+            );
+          })
         )}
       </main>
 
@@ -398,54 +528,38 @@ export default function SavedRoutinesView({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-center space-y-1">
-              <h3 className="text-sm font-bold text-stone-900">{applyTarget.name} 적용</h3>
-              <p className="text-[11px] text-stone-500">적용할 요일을 모두 선택하세요.</p>
+              <h3 className="text-sm font-bold text-stone-900">"{applyTarget.name}" 적용</h3>
+              <p className="text-[11px] text-stone-500 leading-relaxed">
+                전체 요일(월~일) 주간 루틴을 어떻게 적용할까요?
+              </p>
             </div>
-            <div className="grid grid-cols-7 gap-1">
-              {orderedDows.map((dow) => {
-                const selected = selectedApplyDows.includes(dow);
-                return (
-                  <button
-                    key={dow}
-                    type="button"
-                    onClick={() =>
-                      setSelectedApplyDows((prev) =>
-                        prev.includes(dow) ? prev.filter((d) => d !== dow) : [...prev, dow]
-                      )
-                    }
-                    className={`h-10 rounded-xl text-xs border font-bold ${
-                      selected
-                        ? 'bg-stone-900 text-white border-stone-900'
-                        : 'bg-[#FAF9F6] text-stone-600 border-stone-200'
-                    }`}
-                  >
-                    {WEEKDAY_LABELS[dow]}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex gap-2">
+            <div className="space-y-2">
               <button
                 type="button"
-                disabled={selectedApplyDows.length === 0}
                 onClick={() => {
-                  onApplyPresetToDays(applyTarget.id, selectedApplyDows, 'append');
+                  onApplyWeeklyPreset(applyTarget.id, 'replace');
                   setApplyTarget(null);
                 }}
-                className="flex-1 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 disabled:opacity-40"
+                className="w-full py-2.5 rounded-xl bg-stone-900 text-white text-xs font-bold active:bg-stone-800"
               >
-                추가
+                전체 덮어쓰기
               </button>
               <button
                 type="button"
-                disabled={selectedApplyDows.length === 0}
                 onClick={() => {
-                  onApplyPresetToDays(applyTarget.id, selectedApplyDows, 'replace');
+                  onApplyWeeklyPreset(applyTarget.id, 'append');
                   setApplyTarget(null);
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-bold disabled:opacity-40"
+                className="w-full py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 active:bg-stone-50"
               >
-                덮어쓰기
+                기존 요일 루틴에 추가
+              </button>
+              <button
+                type="button"
+                onClick={() => setApplyTarget(null)}
+                className="w-full py-2 rounded-xl text-xs font-semibold text-stone-400 active:bg-stone-50"
+              >
+                취소
               </button>
             </div>
           </div>
@@ -454,8 +568,8 @@ export default function SavedRoutinesView({
 
       {deleteConfirm && (
         <ConfirmModal
-          title="루틴 삭제"
-          description={`"${deleteConfirm.name}" 루틴을 삭제할까요?\n삭제 후에는 복구할 수 없습니다.`}
+          title="저장 루틴 삭제"
+          description={`"${deleteConfirm.name}" 주간 루틴을 삭제할까요?\n삭제 후에는 복구할 수 없습니다.`}
           confirmLabel="삭제"
           onCancel={() => setDeleteConfirm(null)}
           onConfirm={() => {

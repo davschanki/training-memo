@@ -246,18 +246,35 @@ export function parseAndValidateBackup(rawText) {
     }
   }
 
-  if (
-    !Array.isArray(data.savedRoutines) ||
-    !data.savedRoutines.every(
-      (r) =>
-        isPlainObject(r) &&
-        isValidString(r.id) &&
-        isValidString(r.name) &&
-        Array.isArray(r.items) &&
-        r.items.every(isPlainObject)
-    )
-  ) {
+  if (!Array.isArray(data.savedRoutines)) {
     return { ok: false, error: '저장 루틴(savedRoutines) 형식이 올바르지 않습니다.' };
+  }
+
+  const normalizedSavedRoutines = [];
+  for (const r of data.savedRoutines) {
+    if (!isPlainObject(r) || !isValidString(r.id) || !isValidString(r.name)) {
+      return { ok: false, error: '저장 루틴(savedRoutines) 형식이 올바르지 않습니다.' };
+    }
+    if (isPlainObject(r.days)) {
+      const normalizedDays = {};
+      for (let dow = 0; dow <= 6; dow += 1) {
+        const rawDay = r.days[dow] ?? r.days[String(dow)];
+        if (rawDay === undefined) {
+          normalizedDays[dow] = [];
+        } else if (Array.isArray(rawDay) && rawDay.every(isPlainObject)) {
+          normalizedDays[dow] = rawDay;
+        } else {
+          return { ok: false, error: '저장 루틴(savedRoutines) 요일 항목이 올바르지 않습니다.' };
+        }
+      }
+      normalizedSavedRoutines.push({ id: r.id, name: r.name, days: normalizedDays });
+    } else if (Array.isArray(r.items) && r.items.every(isPlainObject)) {
+      // 구버전 단일 요일 저장 루틴 백업 파일 호환
+      const normalizedDays = { 0: [], 1: r.items, 2: [], 3: [], 4: [], 5: [], 6: [] };
+      normalizedSavedRoutines.push({ id: r.id, name: r.name, days: normalizedDays });
+    } else {
+      return { ok: false, error: '저장 루틴(savedRoutines) 형식이 올바르지 않습니다.' };
+    }
   }
 
   // 신체 기록·메모·설정은 선택 항목 (기존 v1 백업 파일 호환)
@@ -323,7 +340,7 @@ export function parseAndValidateBackup(rawText) {
     cardioPinnedMemos: isPlainObject(data.cardioPinnedMemos) ? data.cardioPinnedMemos : {},
     cardioFieldPrefs: isPlainObject(data.cardioFieldPrefs) ? data.cardioFieldPrefs : {},
     weeklyRoutines: normalizedWeeklyRoutines,
-    savedRoutines: data.savedRoutines,
+    savedRoutines: normalizedSavedRoutines,
     bodyLogs: normalizedBodyLogs,
     bodyPinnedMemo: normalizedBodyPinnedMemo,
     bodySettings: normalizedBodySettings,

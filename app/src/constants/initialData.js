@@ -143,21 +143,34 @@ export const INITIAL_WEEKLY_ROUTINES = {
 
 export const INITIAL_SAVED_ROUTINES = [
   {
-    id: 'sr_push',
-    name: '가슴 집중 A',
-    items: [
-      { id: 'sri_1', type: 'strength', exerciseId: 'ex_bench_bar', targetSets: 4, targetReps: 8 },
-      { id: 'sri_2', type: 'strength', exerciseId: 'ex_incline_mc', targetSets: 3, targetReps: 10 },
-      { id: 'sri_3', type: 'strength', exerciseId: 'ex_dips_bw', targetSets: 3, targetReps: 12 },
-    ],
-  },
-  {
-    id: 'sr_pull',
-    name: '등·이두 기본',
-    items: [
-      { id: 'sri_4', type: 'strength', exerciseId: 'ex_lat_mc', targetSets: 4, targetReps: 10 },
-      { id: 'sri_5', type: 'strength', exerciseId: 'ex_row_bar', targetSets: 3, targetReps: 8 },
-      { id: 'sri_6', type: 'strength', exerciseId: 'ex_curl_db', targetSets: 3, targetReps: 12 },
-    ],
+    id: 'sr_weekly_default',
+    name: '주 5회 기본 분할',
+    days: {
+      0: [],
+      1: [
+        { id: 'sri_m1', type: 'strength', exerciseId: 'ex_bench_bar', targetSets: 4, targetReps: 8 },
+        { id: 'sri_m2', type: 'strength', exerciseId: 'ex_incline_mc', targetSets: 3, targetReps: 10 },
+        { id: 'sri_m3', type: 'strength', exerciseId: 'ex_dips_bw', targetSets: 3, targetReps: 12 },
+        { id: 'sri_m4', type: 'cardio', exerciseId: 'cardio_treadmill', targetDurationMinutes: 30 },
+      ],
+      2: [
+        { id: 'sri_t1', type: 'strength', exerciseId: 'ex_lat_mc', targetSets: 4, targetReps: 10 },
+        { id: 'sri_t2', type: 'strength', exerciseId: 'ex_row_bar', targetSets: 3, targetReps: 8 },
+        { id: 'sri_t3', type: 'strength', exerciseId: 'ex_curl_db', targetSets: 3, targetReps: 12 },
+      ],
+      3: [
+        { id: 'sri_w1', type: 'cardio', exerciseId: 'cardio_stairmaster', targetDurationMinutes: 30 },
+      ],
+      4: [
+        { id: 'sri_th1', type: 'strength', exerciseId: 'ex_squat_bar', targetSets: 4, targetReps: 6 },
+        { id: 'sri_th2', type: 'strength', exerciseId: 'ex_legpress_mc', targetSets: 3, targetReps: 12 },
+      ],
+      5: [
+        { id: 'sri_f1', type: 'strength', exerciseId: 'ex_ohp_bar', targetSets: 4, targetReps: 8 },
+        { id: 'sri_f2', type: 'strength', exerciseId: 'ex_lateral_db', targetSets: 4, targetReps: 15 },
+        { id: 'sri_f3', type: 'cardio', exerciseId: 'cardio_run', targetDurationMinutes: 40 },
+      ],
+      6: [],
+    },
   },
 ];

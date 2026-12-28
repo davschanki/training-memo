@@ -43,6 +43,8 @@ import {
   getFieldPrefsForExercise,
   isBodyLogRecorded,
   normalizeBodyFieldOrder,
+  normalizeWeeklyDays,
+  normalizeSavedRoutinesList,
 } from './utils/workoutUtils';
 import { buildBackupPayload, exportBackupFile } from './utils/backupUtils';
 import {
@@ -115,7 +117,7 @@ export default function App() {
     loadFromStorage(STORAGE_KEYS.weeklyRoutines, INITIAL_WEEKLY_ROUTINES)
   );
   const [savedRoutines, setSavedRoutines] = useState(() =>
-    loadFromStorage(STORAGE_KEYS.savedRoutines, INITIAL_SAVED_ROUTINES)
+    normalizeSavedRoutinesList(loadFromStorage(STORAGE_KEYS.savedRoutines, INITIAL_SAVED_ROUTINES))
   );
   const [bodyLogs, setBodyLogs] = useState(() => {
     const saved = loadFromStorage(STORAGE_KEYS.bodyLogs, {});
@@ -390,12 +392,16 @@ export default function App() {
       return next;
     });
     setSavedRoutines((prev) =>
-      prev.map((preset) => ({
-        ...preset,
-        items: (preset.items || []).filter(
-          (it) => !(it.type === 'strength' && it.exerciseId === exerciseId)
-        ),
-      }))
+      prev.map((preset) => {
+        const nextDays = {};
+        const srcDays = normalizeWeeklyDays(preset.days);
+        for (let dow = 0; dow <= 6; dow += 1) {
+          nextDays[dow] = srcDays[dow].filter(
+            (it) => !(it.type === 'strength' && it.exerciseId === exerciseId)
+          );
+        }
+        return { ...preset, days: nextDays };
+      })
     );
     setActiveExerciseId((prev) => (prev === exerciseId ? null : prev));
     setAnalysisExerciseId((prev) => (prev === exerciseId ? 'ALL' : prev));
@@ -431,12 +437,16 @@ export default function App() {
       return next;
     });
     setSavedRoutines((prev) =>
-      prev.map((preset) => ({
-        ...preset,
-        items: (preset.items || []).filter(
-          (it) => !(it.type === 'cardio' && it.exerciseId === exerciseId)
-        ),
-      }))
+      prev.map((preset) => {
+        const nextDays = {};
+        const srcDays = normalizeWeeklyDays(preset.days);
+        for (let dow = 0; dow <= 6; dow += 1) {
+          nextDays[dow] = srcDays[dow].filter(
+            (it) => !(it.type === 'cardio' && it.exerciseId === exerciseId)
+          );
+        }
+        return { ...preset, days: nextDays };
+      })
     );
     setActiveCardioId((prev) => (prev === exerciseId ? null : prev));
     setAnalysisCardioId((prev) => (prev === exerciseId ? 'ALL' : prev));
@@ -1351,53 +1361,55 @@ export default function App() {
     });
   }, []);
 
-  const handleSaveRoutinePreset = (name, items) => {
-    const cloned = items.map((it) => ({ ...it, id: generateId('sri') }));
-    setSavedRoutines((prev) => [...prev, { id: generateId('sr'), name, items: cloned }]);
-    showToast(`"${name}" 루틴을 저장했습니다.`);
+  const cloneWeeklyDays = (daysObj, idPrefix) => {
+    const normalized = normalizeWeeklyDays(daysObj);
+    const cloned = {};
+    for (let dow = 0; dow <= 6; dow += 1) {
+      cloned[dow] = normalized[dow].map((it) => ({ ...it, id: generateId(idPrefix) }));
+    }
+    return cloned;
   };
 
-  const handleCreatePreset = (name, items) => {
-    const cloned = items.map((it) => ({ ...it, id: generateId('sri') }));
-    setSavedRoutines((prev) => [...prev, { id: generateId('sr'), name, items: cloned }]);
-    showToast(`"${name}" 루틴을 만들었습니다.`);
+  const handleSaveWeeklyRoutinePreset = (name, weeklyDays) => {
+    const clonedDays = cloneWeeklyDays(weeklyDays, 'sri');
+    setSavedRoutines((prev) => [...prev, { id: generateId('sr'), name, days: clonedDays }]);
+    showToast(`"${name}" 주간 루틴을 저장했습니다.`);
   };
 
-  const handleUpdatePreset = (presetId, name, items) => {
+  const handleCreatePreset = (name, weeklyDays) => {
+    const clonedDays = cloneWeeklyDays(weeklyDays, 'sri');
+    setSavedRoutines((prev) => [...prev, { id: generateId('sr'), name, days: clonedDays }]);
+    showToast(`"${name}" 주간 루틴을 만들었습니다.`);
+  };
+
+  const handleUpdatePreset = (presetId, name, weeklyDays) => {
+    const normalizedDays = normalizeWeeklyDays(weeklyDays);
     setSavedRoutines((prev) =>
-      prev.map((p) => (p.id === presetId ? { ...p, name, items } : p))
+      prev.map((p) => (p.id === presetId ? { ...p, name, days: normalizedDays } : p))
     );
-    showToast('루틴을 수정했습니다.');
+    showToast('주간 루틴을 수정했습니다.');
   };
 
   const handleDeletePreset = (presetId) => {
     setSavedRoutines((prev) => prev.filter((p) => p.id !== presetId));
-    showToast('루틴을 삭제했습니다.');
+    showToast('저장 루틴을 삭제했습니다.');
   };
 
-  const handleApplyPresetToDay = (presetId, dow, strategy = 'append') => {
+  const handleApplyWeeklyPreset = (presetId, strategy = 'replace') => {
     const preset = savedRoutines.find((p) => p.id === presetId);
     if (!preset) return;
-    const cloned = preset.items.map((it) => ({ ...it, id: generateId('ri') }));
-    setWeeklyRoutines((prev) => ({
-      ...prev,
-      [dow]: strategy === 'replace' ? cloned : [...(prev[dow] || []), ...cloned],
-    }));
-    showToast(`${WEEKDAY_LABELS[dow]}요일에 "${preset.name}"을 적용했습니다.`);
-  };
-
-  const handleApplyPresetToDays = (presetId, dows, strategy = 'append') => {
-    const preset = savedRoutines.find((p) => p.id === presetId);
-    if (!preset) return;
+    const clonedDays = cloneWeeklyDays(preset.days, 'ri');
     setWeeklyRoutines((prev) => {
-      const next = { ...prev };
-      dows.forEach((dow) => {
-        const cloned = preset.items.map((it) => ({ ...it, id: generateId('ri') }));
-        next[dow] = strategy === 'replace' ? cloned : [...(next[dow] || []), ...cloned];
-      });
+      const next = {};
+      for (let dow = 0; dow <= 6; dow += 1) {
+        next[dow] =
+          strategy === 'replace'
+            ? clonedDays[dow]
+            : [...(prev[dow] || []), ...clonedDays[dow]];
+      }
       return next;
     });
-    showToast(`${dows.length}개 요일에 "${preset.name}"을 적용했습니다.`);
+    showToast(`"${preset.name}" 주간 루틴을 적용했습니다.`);
   };
 
   // 분석 탭 <-> 기록 화면 복귀 스크롤 유지
@@ -1978,7 +1990,11 @@ export default function App() {
                 onCreatePreset={handleCreatePreset}
                 onUpdatePreset={handleUpdatePreset}
                 onDeletePreset={handleDeletePreset}
-                onApplyPresetToDays={handleApplyPresetToDays}
+                onApplyWeeklyPreset={(presetId, strategy) => {
+                  handleApplyWeeklyPreset(presetId, strategy);
+                  setRoutineScreen('main');
+                  window.scrollTo({ top: 0 });
+                }}
                 backActionRef={customBackActionRef}
               />
             ) : (
@@ -1997,8 +2013,8 @@ export default function App() {
                 onUpdateDayItem={handleUpdateDayItem}
                 onDeleteDayItem={handleDeleteDayItem}
                 onReorderDayItems={handleReorderDayItems}
-                onSaveRoutinePreset={handleSaveRoutinePreset}
-                onApplyPresetToDay={handleApplyPresetToDay}
+                onSaveWeeklyRoutinePreset={handleSaveWeeklyRoutinePreset}
+                onApplyWeeklyPreset={handleApplyWeeklyPreset}
                 onDeletePreset={handleDeletePreset}
                 onOpenSavedRoutines={() => {
                   setRoutineScreen('saved');

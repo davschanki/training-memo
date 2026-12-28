@@ -9,6 +9,7 @@ import {
   getEquipmentStyle,
   getCardioStyle,
   getOrderedWeekdays,
+  normalizeWeeklyDays,
 } from '../utils/workoutUtils';
 import { ConfirmModal, HorizontalSwipeRow } from '../components/CommonComponents';
 import RoutineItemModal from '../components/RoutineItemModal';
@@ -28,8 +29,8 @@ export default function RoutineView({
   onUpdateDayItem,
   onDeleteDayItem,
   onReorderDayItems,
-  onSaveRoutinePreset,
-  onApplyPresetToDay,
+  onSaveWeeklyRoutinePreset,
+  onApplyWeeklyPreset,
   onDeletePreset,
   onOpenSavedRoutines,
 }) {
@@ -49,9 +50,9 @@ export default function RoutineView({
   const suppressClickRef = useRef(false);
 
   const [itemModal, setItemModal] = useState(null);
-  const [savePresetDow, setSavePresetDow] = useState(null);
+  const [showSaveWeeklyModal, setShowSaveWeeklyModal] = useState(false);
   const [presetNameInput, setPresetNameInput] = useState('');
-  const [loadModalDow, setLoadModalDow] = useState(null);
+  const [showLoadWeeklyModal, setShowLoadWeeklyModal] = useState(false);
   const [deletePresetConfirm, setDeletePresetConfirm] = useState(null);
 
   // 현재 중심에 두고 보거나 편집 중인 요일 상태
@@ -415,12 +416,48 @@ export default function RoutineView({
     }
   };
 
+  const getValidItems = (items) =>
+    (items || []).filter((it) =>
+      it.type === 'strength' ? Boolean(exerciseMap[it.exerciseId]) : Boolean(cardioMap[it.exerciseId])
+    );
+
+  const getDotsForItems = (items) => {
+    const valid = getValidItems(items);
+    const partSet = new Set();
+    let hasCardio = false;
+    valid.forEach((it) => {
+      if (it.type === 'strength' && exerciseMap[it.exerciseId]) {
+        partSet.add(exerciseMap[it.exerciseId].bodyPart);
+      } else if (it.type === 'cardio' && cardioMap[it.exerciseId]) {
+        hasCardio = true;
+      }
+    });
+    const dots = bodyParts
+      .filter((p) => partSet.has(p))
+      .map((p) => ({ key: p, hex: getBodyPartHexColor(p, bodyPartColors) }));
+    if (hasCardio) dots.push({ key: 'cardio', hex: cardioStyle.dotHex });
+    return dots;
+  };
+
+  const weeklySummary = useMemo(() => {
+    let activeDays = 0;
+    let totalItems = 0;
+    for (let dow = 0; dow <= 6; dow += 1) {
+      const valid = getValidItems(weeklyRoutines[dow]);
+      if (valid.length > 0) {
+        activeDays += 1;
+        totalItems += valid.length;
+      }
+    }
+    return { activeDays, totalItems };
+  }, [weeklyRoutines, exerciseMap, cardioMap]);
+
   const handleConfirmSavePreset = (e) => {
     e.preventDefault();
     const trimmed = presetNameInput.trim();
-    if (!trimmed || savePresetDow === null) return;
-    onSaveRoutinePreset(trimmed, weeklyRoutines[savePresetDow] || []);
-    setSavePresetDow(null);
+    if (!trimmed) return;
+    onSaveWeeklyRoutinePreset(trimmed, weeklyRoutines);
+    setShowSaveWeeklyModal(false);
     setPresetNameInput('');
   };
 
@@ -441,7 +478,7 @@ export default function RoutineView({
       </header>
 
       {/* 상단 미니 요일 바 (현재 보고 있거나 편집 중인 요일 테두리 표시) */}
-      <div className="mx-4 mb-3 bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+      <div className="mx-4 mb-2.5 bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
         <div className="p-1.5">
           <div className="grid grid-cols-7 gap-1">
             {orderedDows.map((dow) => {
@@ -513,6 +550,28 @@ export default function RoutineView({
             </div>
           </HorizontalSwipeRow>
         </div>
+      </div>
+
+      {/* 전체 주간 루틴 불러오기 / 저장 바 */}
+      <div className="mx-4 mb-3 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => setShowLoadWeeklyModal(true)}
+          className="py-2.5 px-3 rounded-xl bg-white border border-stone-200 text-xs font-bold text-stone-700 shadow-sm active:bg-stone-100"
+        >
+          주간 루틴 불러오기
+        </button>
+        <button
+          type="button"
+          disabled={weeklySummary.totalItems === 0}
+          onClick={() => {
+            setPresetNameInput('');
+            setShowSaveWeeklyModal(true);
+          }}
+          className="py-2.5 px-3 rounded-xl bg-white border border-stone-200 text-xs font-bold text-stone-900 shadow-sm active:bg-stone-100 disabled:opacity-40"
+        >
+          주간 루틴 저장
+        </button>
       </div>
 
       {/* 연속 가로 스와이프 주간 보드 (스냅 없음) */}
@@ -729,7 +788,7 @@ export default function RoutineView({
                   }`}
                 >
                   <div className="overflow-hidden">
-                    <div className="p-2.5 border-t border-stone-100 bg-[#FAF9F6]/50 space-y-2">
+                    <div className="p-2.5 border-t border-stone-100 bg-[#FAF9F6]/50">
                       <button
                         type="button"
                         tabIndex={isActionsOpen ? 0 : -1}
@@ -742,33 +801,6 @@ export default function RoutineView({
                         <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
                         <span>운동 추가</span>
                       </button>
-
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          tabIndex={isActionsOpen ? 0 : -1}
-                          onClick={() => {
-                            setFocusedDow(dow);
-                            setLoadModalDow(dow);
-                          }}
-                          className="flex-1 py-2 rounded-xl bg-white border border-stone-200 text-[11px] font-bold text-stone-700 active:bg-stone-100"
-                        >
-                          불러오기
-                        </button>
-                        <button
-                          type="button"
-                          tabIndex={isActionsOpen ? 0 : -1}
-                          disabled={items.length === 0}
-                          onClick={() => {
-                            setFocusedDow(dow);
-                            setSavePresetDow(dow);
-                            setPresetNameInput('');
-                          }}
-                          className="flex-1 py-2 rounded-xl bg-white border border-stone-200 text-[11px] font-bold text-stone-700 active:bg-stone-100 disabled:opacity-40"
-                        >
-                          루틴 저장
-                        </button>
-                      </div>
                     </div>
                   </div>
                 </div>
@@ -801,11 +833,11 @@ export default function RoutineView({
         />
       )}
 
-      {/* 요일 구성을 루틴으로 저장 모달 */}
-      {savePresetDow !== null && (
+      {/* 전체 주간 구성을 루틴으로 저장 모달 */}
+      {showSaveWeeklyModal && (
         <div
           className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => setSavePresetDow(null)}
+          onClick={() => setShowSaveWeeklyModal(false)}
         >
           <form
             onSubmit={handleConfirmSavePreset}
@@ -813,30 +845,31 @@ export default function RoutineView({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3.5 border-b border-stone-100 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-stone-900">
-                {WEEKDAY_LABELS[savePresetDow]}요일 루틴 저장
-              </h3>
+              <h3 className="text-sm font-bold text-stone-900">주간 루틴 저장</h3>
               <button
                 type="button"
-                onClick={() => setSavePresetDow(null)}
+                onClick={() => setShowSaveWeeklyModal(false)}
                 className="p-1 text-stone-400"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-4 space-y-3">
+              <p className="text-[11px] text-stone-500 tabular-nums">
+                현재 주간 보드 전체(운동 {weeklySummary.activeDays}일 · 총 {weeklySummary.totalItems}종목)를 저장합니다.
+              </p>
               <input
                 type="text"
                 value={presetNameInput}
                 onChange={(e) => setPresetNameInput(e.target.value)}
-                placeholder="ex) 가슴/삼두 루틴"
+                placeholder="ex) 주 4회 상하체 분할"
                 autoFocus
                 className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
               />
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setSavePresetDow(null)}
+                  onClick={() => setShowSaveWeeklyModal(false)}
                   className="flex-1 py-2.5 rounded-xl border border-stone-200 text-sm font-semibold text-stone-600"
                 >
                   취소
@@ -854,23 +887,21 @@ export default function RoutineView({
         </div>
       )}
 
-      {/* 저장된 루틴 불러오기 모달 (삭제 확인 팝업 포함) */}
-      {loadModalDow !== null && (
+      {/* 저장된 주간 루틴 불러오기 모달 (삭제 확인 팝업 포함) */}
+      {showLoadWeeklyModal && (
         <div
           className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => setLoadModalDow(null)}
+          onClick={() => setShowLoadWeeklyModal(false)}
         >
           <div
             className="w-full max-w-xs bg-white rounded-2xl border border-stone-200 shadow-xl overflow-hidden max-h-[80vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3.5 border-b border-stone-100 flex items-center justify-between shrink-0">
-              <h3 className="text-sm font-bold text-stone-900">
-                {WEEKDAY_LABELS[loadModalDow]}요일 루틴 불러오기
-              </h3>
+              <h3 className="text-sm font-bold text-stone-900">주간 루틴 불러오기</h3>
               <button
                 type="button"
-                onClick={() => setLoadModalDow(null)}
+                onClick={() => setShowLoadWeeklyModal(false)}
                 className="p-1 text-stone-400"
               >
                 <X className="w-4 h-4" />
@@ -880,54 +911,108 @@ export default function RoutineView({
             <div className="p-4 space-y-2.5 overflow-y-auto">
               {savedRoutines.length === 0 ? (
                 <p className="text-xs text-stone-400 text-center py-6">
-                  저장된 루틴이 없습니다.
+                  저장된 주간 루틴이 없습니다.
                 </p>
               ) : (
-                savedRoutines.map((preset) => (
-                  <div
-                    key={preset.id}
-                    className="rounded-xl border border-stone-200 bg-[#FAF9F6]/70 p-3 space-y-2"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-stone-900 truncate">{preset.name}</p>
-                        <p className="text-[11px] text-stone-500 mt-0.5 tabular-nums">
-                          {preset.items.length}종목
-                        </p>
+                savedRoutines.map((preset) => {
+                  const days = normalizeWeeklyDays(preset.days);
+                  let activeDays = 0;
+                  let totalItems = 0;
+                  for (let d = 0; d <= 6; d += 1) {
+                    const valid = getValidItems(days[d]);
+                    if (valid.length > 0) {
+                      activeDays += 1;
+                      totalItems += valid.length;
+                    }
+                  }
+
+                  return (
+                    <div
+                      key={preset.id}
+                      className="rounded-xl border border-stone-200 bg-[#FAF9F6]/70 p-3 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-stone-900 truncate">{preset.name}</p>
+                          <p className="text-[11px] text-stone-500 mt-0.5 tabular-nums">
+                            운동 {activeDays}일 · 총 {totalItems}종목
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setDeletePresetConfirm(preset)}
+                          aria-label={`${preset.name} 삭제`}
+                          className="p-1.5 rounded-lg text-stone-400 active:text-rose-600 active:bg-rose-50 shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setDeletePresetConfirm(preset)}
-                        aria-label={`${preset.name} 삭제`}
-                        className="p-1.5 rounded-lg text-stone-400 active:text-rose-600 active:bg-rose-50 shrink-0"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+
+                      <div className="grid grid-cols-7 gap-0.5 px-1 py-1 rounded-lg bg-white border border-stone-200/70">
+                        {orderedDows.map((d) => {
+                          const dots = getDotsForItems(days[d]);
+                          const hasItems = dots.length > 0;
+                          return (
+                            <div
+                              key={d}
+                              className="flex flex-col items-center justify-center gap-0.5 py-0.5"
+                            >
+                              <span
+                                className={`text-[9px] leading-none ${
+                                  !hasItems
+                                    ? 'text-stone-300 font-medium'
+                                    : d === 0
+                                    ? 'text-rose-500 font-bold'
+                                    : d === 6
+                                    ? 'text-blue-500 font-bold'
+                                    : 'text-stone-700 font-bold'
+                                }`}
+                              >
+                                {WEEKDAY_LABELS[d]}
+                              </span>
+                              <div className="flex items-center justify-center gap-0.5 h-1.5">
+                                {hasItems ? (
+                                  dots.slice(0, 2).map((dot) => (
+                                    <span
+                                      key={dot.key}
+                                      className="w-1 h-1 rounded-full shrink-0"
+                                      style={{ backgroundColor: dot.hex }}
+                                    />
+                                  ))
+                                ) : (
+                                  <span className="w-1 h-1 rounded-full bg-stone-300 opacity-50" />
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onApplyWeeklyPreset(preset.id, 'append');
+                            setShowLoadWeeklyModal(false);
+                          }}
+                          className="flex-1 py-1.5 rounded-lg bg-white border border-stone-200 text-[11px] font-bold text-stone-700 active:bg-stone-100"
+                        >
+                          기존에 추가
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onApplyWeeklyPreset(preset.id, 'replace');
+                            setShowLoadWeeklyModal(false);
+                          }}
+                          className="flex-1 py-1.5 rounded-lg bg-stone-900 text-white text-[11px] font-bold active:bg-stone-800"
+                        >
+                          전체 덮어쓰기
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onApplyPresetToDay(preset.id, loadModalDow, 'append');
-                          setLoadModalDow(null);
-                        }}
-                        className="flex-1 py-1.5 rounded-lg bg-white border border-stone-200 text-[11px] font-bold text-stone-700 active:bg-stone-100"
-                      >
-                        기존에 추가
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onApplyPresetToDay(preset.id, loadModalDow, 'replace');
-                          setLoadModalDow(null);
-                        }}
-                        className="flex-1 py-1.5 rounded-lg bg-stone-900 text-white text-[11px] font-bold active:bg-stone-800"
-                      >
-                        덮어쓰기
-                      </button>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
@@ -937,8 +1022,8 @@ export default function RoutineView({
       {/* 불러오기 내 루틴 삭제 재확인 팝업 */}
       {deletePresetConfirm && (
         <ConfirmModal
-          title="루틴 삭제"
-          description={`"${deletePresetConfirm.name}" 루틴을 삭제할까요?\n삭제 후에는 복구할 수 없습니다.`}
+          title="저장 루틴 삭제"
+          description={`"${deletePresetConfirm.name}" 주간 루틴을 삭제할까요?\n삭제 후에는 복구할 수 없습니다.`}
           confirmLabel="삭제"
           onCancel={() => setDeletePresetConfirm(null)}
           onConfirm={() => {
