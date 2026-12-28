@@ -265,12 +265,15 @@ export default function SettingsView({
   onUpdateBodySettings,
   onAddBodyPart,
   onRenameBodyPart,
+  onReorderBodyParts,
   onAddExerciseInSettings,
   onUpdateExercise,
   onDeleteExercise,
+  onReorderExercisesInPart,
   onAddCardioExercise,
   onUpdateCardioExercise,
   onDeleteCardioExercise,
+  onReorderCardioExercises,
   onUpdatePartColor,
   onUpdateEquipmentColor,
   onResetEquipmentColor,
@@ -296,6 +299,206 @@ export default function SettingsView({
   const [manageMode, setManageMode] = useState('strength');
   const [swipedExerciseKey, setSwipedExerciseKey] = useState(null);
   const [deleteExerciseConfirm, setDeleteExerciseConfirm] = useState(null);
+  const [dragState, setDragState] = useState(null); // { scope: 'bodyPart'|'strength'|'cardio', groupKey, activeId, list }
+  const dragItemRefs = useRef({});
+  const dragActiveRef = useRef(null);
+  const removeDragListenersRef = useRef(null);
+  const autoScrollRafRef = useRef(null);
+  const lastPointerYRef = useRef(0);
+  const onReorderBodyPartsRef = useRef(onReorderBodyParts);
+  const onReorderExercisesInPartRef = useRef(onReorderExercisesInPart);
+  const onReorderCardioExercisesRef = useRef(onReorderCardioExercises);
+  onReorderBodyPartsRef.current = onReorderBodyParts;
+  onReorderExercisesInPartRef.current = onReorderExercisesInPart;
+  onReorderCardioExercisesRef.current = onReorderCardioExercises;
+
+  useEffect(() => {
+    return () => {
+      if (removeDragListenersRef.current) {
+        removeDragListenersRef.current();
+        removeDragListenersRef.current = null;
+      }
+      if (autoScrollRafRef.current !== null) {
+        cancelAnimationFrame(autoScrollRafRef.current);
+        autoScrollRafRef.current = null;
+      }
+    };
+  }, []);
+
+  const evaluateReorderAtPointer = (pointerY) => {
+    const state = dragActiveRef.current;
+    if (!state) return;
+    const { scope, groupKey, activeId, list } = state;
+    const targetIndex = list.indexOf(activeId);
+    if (targetIndex < 0) return;
+
+    let nextIndex = targetIndex;
+
+    if (scope === 'bodyPart') {
+      if (targetIndex > 0) {
+        const prevEl = dragItemRefs.current[`${scope}_${groupKey}_${list[targetIndex - 1]}`];
+        if (prevEl) {
+          const rect = prevEl.getBoundingClientRect();
+          if (pointerY < rect.top + rect.height / 2) {
+            nextIndex = targetIndex - 1;
+          }
+        }
+      }
+      if (nextIndex === targetIndex && targetIndex < list.length - 1) {
+        const nextEl = dragItemRefs.current[`${scope}_${groupKey}_${list[targetIndex + 1]}`];
+        if (nextEl) {
+          const rect = nextEl.getBoundingClientRect();
+          if (pointerY > rect.top + rect.height / 2) {
+            nextIndex = targetIndex + 1;
+          }
+        }
+      }
+    } else {
+      let minDist = Infinity;
+      for (let i = 0; i < list.length; i += 1) {
+        const el = dragItemRefs.current[`${scope}_${groupKey}_${list[i]}`];
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        const center = rect.top + rect.height / 2;
+        const dist = Math.abs(pointerY - center);
+        if (dist < minDist) {
+          minDist = dist;
+          nextIndex = i;
+        }
+      }
+    }
+
+    if (nextIndex !== targetIndex) {
+      const nextList = [...list];
+      const [moved] = nextList.splice(targetIndex, 1);
+      nextList.splice(nextIndex, 0, moved);
+      state.list = nextList;
+      setDragState({ scope, groupKey, activeId, list: nextList });
+    }
+  };
+
+  const startReorderDrag = (e, scope, groupKey, activeId, currentIds) => {
+    if (currentIds.length < 2) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    setSwipedExerciseKey(null);
+
+    if (removeDragListenersRef.current) {
+      removeDragListenersRef.current();
+      removeDragListenersRef.current = null;
+    }
+    if (autoScrollRafRef.current !== null) {
+      cancelAnimationFrame(autoScrollRafRef.current);
+      autoScrollRafRef.current = null;
+    }
+
+    const captureTarget = e.currentTarget;
+    const pointerId = e.pointerId;
+    try {
+      captureTarget?.setPointerCapture?.(pointerId);
+    } catch {
+      // 일부 브라우저 예외 무시
+    }
+
+    const initialList = [...currentIds];
+    lastPointerYRef.current = e.clientY;
+    dragActiveRef.current = {
+      scope,
+      groupKey,
+      activeId,
+      list: initialList,
+      pointerId,
+      captureTarget,
+    };
+    setDragState({ scope, groupKey, activeId, list: initialList });
+
+    const runAutoScroll = () => {
+      if (!dragActiveRef.current) {
+        autoScrollRafRef.current = null;
+        return;
+      }
+      const y = lastPointerYRef.current;
+      const topZone = 88;
+      const bottomZone = window.innerHeight - 104;
+      let delta = 0;
+      if (y < topZone) {
+        delta = -Math.ceil(((topZone - y) / topZone) * 14);
+      } else if (y > bottomZone) {
+        delta = Math.ceil(((y - bottomZone) / 104) * 14);
+      }
+      if (delta !== 0) {
+        window.scrollBy(0, delta);
+        evaluateReorderAtPointer(y);
+      }
+      autoScrollRafRef.current = requestAnimationFrame(runAutoScroll);
+    };
+    autoScrollRafRef.current = requestAnimationFrame(runAutoScroll);
+
+    const handleMove = (ev) => {
+      const state = dragActiveRef.current;
+      if (!state || ev.pointerId !== state.pointerId) return;
+      if (ev.cancelable) ev.preventDefault();
+      lastPointerYRef.current = ev.clientY;
+      evaluateReorderAtPointer(ev.clientY);
+    };
+
+    const preventTouchScroll = (ev) => {
+      if (dragActiveRef.current && ev.cancelable) {
+        ev.preventDefault();
+      }
+    };
+
+    const handleEnd = (ev) => {
+      const state = dragActiveRef.current;
+      if (!state || (ev && ev.pointerId !== state.pointerId)) return;
+
+      try {
+        if (state.captureTarget?.hasPointerCapture?.(state.pointerId)) {
+          state.captureTarget.releasePointerCapture(state.pointerId);
+        }
+      } catch {
+        // 무시
+      }
+
+      const finalScope = state.scope;
+      const finalGroupKey = state.groupKey;
+      const finalList = [...state.list];
+      dragActiveRef.current = null;
+      detach();
+      setDragState(null);
+
+      if (finalScope === 'bodyPart') {
+        onReorderBodyPartsRef.current?.(finalList);
+      } else if (finalScope === 'strength') {
+        onReorderExercisesInPartRef.current?.(finalGroupKey, finalList);
+      } else if (finalScope === 'cardio') {
+        onReorderCardioExercisesRef.current?.(finalList);
+      }
+    };
+
+    const detach = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
+      document.removeEventListener('touchmove', preventTouchScroll);
+      if (autoScrollRafRef.current !== null) {
+        cancelAnimationFrame(autoScrollRafRef.current);
+        autoScrollRafRef.current = null;
+      }
+      if (removeDragListenersRef.current === detach) {
+        removeDragListenersRef.current = null;
+      }
+    };
+
+    removeDragListenersRef.current = detach;
+    window.addEventListener('pointermove', handleMove, { passive: false });
+    window.addEventListener('pointerup', handleEnd);
+    window.addEventListener('pointercancel', handleEnd);
+    document.addEventListener('touchmove', preventTouchScroll, { passive: false });
+  };
+
   const [pickerTarget, setPickerTarget] = useState(null);
   const [partModal, setPartModal] = useState(null);
   const [exerciseModal, setExerciseModal] = useState(null);
@@ -1632,225 +1835,397 @@ export default function SettingsView({
         />
       </div>
 
-      <main className="px-4 pt-4 space-y-4 flex-1">
-        {manageMode === 'strength' ? (
-          <>
-            {groupedExercises.map(({ part, color, items }) => (
-              <section
-                key={part}
-                className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden"
-              >
-                <div className="px-3 py-2.5 bg-[#FAF9F6] border-b border-stone-100 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1 min-w-0 flex-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPickerTarget({
-                          type: 'part',
-                          key: part,
-                          title: `${part} 색상 변경`,
-                          currentColor: color,
-                        })
-                      }
-                      aria-label={`${part} 색상 편집`}
-                      className="p-1.5 -ml-1 rounded-xl active:bg-stone-200/70 shrink-0"
+      {(() => {
+        const displayedGroups =
+          dragState?.scope === 'bodyPart'
+            ? dragState.list
+                .map((partName) => groupedExercises.find((g) => g.part === partName))
+                .filter(Boolean)
+            : groupedExercises;
+        const displayedPartNames = displayedGroups.map((g) => g.part);
+
+        const displayedCardioExercises =
+          dragState?.scope === 'cardio'
+            ? dragState.list
+                .map((id) => cardioExercises.find((ex) => ex.id === id))
+                .filter(Boolean)
+            : cardioExercises;
+        const displayedCardioIds = displayedCardioExercises.map((ex) => ex.id);
+
+        return (
+          <main
+            className="px-4 pt-4 space-y-4 flex-1"
+            data-no-swipe-back={dragState ? 'true' : undefined}
+          >
+            {manageMode === 'strength' ? (
+              <>
+                {displayedGroups.map(({ part, color, items }) => {
+                  const isPartDragged =
+                    dragState?.scope === 'bodyPart' && dragState.activeId === part;
+                  const displayedItems =
+                    dragState?.scope === 'strength' && dragState.groupKey === part
+                      ? dragState.list
+                          .map((id) => items.find((ex) => ex.id === id))
+                          .filter(Boolean)
+                      : items;
+                  const displayedItemIds = displayedItems.map((ex) => ex.id);
+
+                  return (
+                    <section
+                      key={part}
+                      ref={(el) => {
+                        dragItemRefs.current[`bodyPart_all_${part}`] = el;
+                      }}
+                      className={`bg-white rounded-2xl border border-stone-200 overflow-hidden transition-shadow ${
+                        isPartDragged
+                          ? 'relative z-20 shadow-lg ring-2 ring-stone-300 scale-[1.01]'
+                          : 'shadow-sm'
+                      }`}
                     >
-                      <span
-                        className="block w-6 h-6 rounded-full border border-black/10"
-                        style={{ backgroundColor: color }}
-                      />
-                    </button>
+                      <div className="px-3 py-2.5 bg-[#FAF9F6] border-b border-stone-100 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1 min-w-0 flex-1">
+                          {displayedGroups.length >= 2 && (
+                            <button
+                              type="button"
+                              data-no-swipe-back="true"
+                              aria-label={`${part} 부위 순서 이동`}
+                              onPointerDown={(e) =>
+                                startReorderDrag(e, 'bodyPart', 'all', part, displayedPartNames)
+                              }
+                              onContextMenu={(e) => e.preventDefault()}
+                              style={{ touchAction: 'none' }}
+                              className="group w-7 h-7 -ml-1 rounded-lg flex items-center justify-center text-stone-400 active:text-stone-900 active:bg-stone-200/60 cursor-grab active:cursor-grabbing shrink-0"
+                            >
+                              <svg
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                aria-hidden="true"
+                                className={`w-4 h-4 transition-opacity ${
+                                  isPartDragged
+                                    ? 'opacity-100 text-stone-900'
+                                    : 'opacity-45 group-active:opacity-100'
+                                }`}
+                              >
+                                <line x1="5" y1="5" x2="19" y2="5" />
+                                <line x1="5" y1="12" x2="19" y2="12" />
+                                <line x1="5" y1="19" x2="19" y2="19" />
+                              </svg>
+                            </button>
+                          )}
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPartModal({ mode: 'edit', initialName: part, initialColor: color })
-                      }
-                      aria-label={`${part} 이름 편집`}
-                      className="flex-1 min-w-0 py-1 px-1.5 rounded-xl text-left flex items-center gap-1.5 active:bg-stone-200/60"
-                    >
-                      <span className="text-sm font-bold text-stone-900 truncate">{part}</span>
-                      <span className="text-[11px] font-medium text-stone-400 tabular-nums shrink-0">
-                        {items.length}
-                      </span>
-                      <Pencil className="w-3 h-3 text-stone-300 shrink-0" />
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExerciseModal({
-                        mode: 'add',
-                        initialExercise: {
-                          bodyPart: part,
-                          name: '',
-                          equipment: 'dumbbell',
-                          machineBrand: '',
-                        },
-                      })
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-[11px] font-bold text-stone-700 active:bg-stone-100 shrink-0"
-                  >
-                    <Plus className="w-3 h-3" strokeWidth={2.5} />
-                    <span>종목</span>
-                  </button>
-                </div>
-
-                {items.length === 0 ? (
-                  <div className="px-4 py-3.5 text-xs text-stone-400">등록된 종목이 없습니다.</div>
-                ) : (
-                  <div className="divide-y divide-stone-100">
-                    {items.map((ex) => {
-                      const eqStyle = getEquipmentStyle(ex.equipment, equipmentColors, isDark);
-                      const rowKey = `strength_${ex.id}`;
-                      return (
-                        <SwipeToDeleteRow
-                          key={ex.id}
-                          isOpen={swipedExerciseKey === rowKey}
-                          onOpenChange={(open) => setSwipedExerciseKey(open ? rowKey : null)}
-                          onBeforeSwipe={() => {
-                            if (swipedExerciseKey && swipedExerciseKey !== rowKey) {
-                              setSwipedExerciseKey(null);
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPickerTarget({
+                                type: 'part',
+                                key: part,
+                                title: `${part} 색상 변경`,
+                                currentColor: color,
+                              })
                             }
-                          }}
-                          onDelete={() =>
-                            setDeleteExerciseConfirm({
-                              type: 'strength',
-                              id: ex.id,
-                              name: ex.name,
+                            aria-label={`${part} 색상 편집`}
+                            className="p-1.5 rounded-xl active:bg-stone-200/70 shrink-0"
+                          >
+                            <span
+                              className="block w-6 h-6 rounded-full border border-black/10"
+                              style={{ backgroundColor: color }}
+                            />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPartModal({ mode: 'edit', initialName: part, initialColor: color })
+                            }
+                            aria-label={`${part} 이름 편집`}
+                            className="flex-1 min-w-0 py-1 px-1.5 rounded-xl text-left flex items-center gap-1.5 active:bg-stone-200/60"
+                          >
+                            <span className="text-sm font-bold text-stone-900 truncate">{part}</span>
+                            <span className="text-[11px] font-medium text-stone-400 tabular-nums shrink-0">
+                              {items.length}
+                            </span>
+                            <Pencil className="w-3 h-3 text-stone-300 shrink-0" />
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExerciseModal({
+                              mode: 'add',
+                              initialExercise: {
+                                bodyPart: part,
+                                name: '',
+                                equipment: 'dumbbell',
+                                machineBrand: '',
+                              },
                             })
                           }
-                          deleteAriaLabel={`${ex.name} 삭제`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-[11px] font-bold text-stone-700 active:bg-stone-100 shrink-0"
                         >
-                          <div className="w-full px-4 py-3 text-left flex items-center justify-between gap-2 select-none">
-                            <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
-                              <span className="text-sm font-semibold text-stone-900 truncate">
-                                {ex.name}
-                              </span>
-                              <EquipmentBadge
-                                equipment={ex.equipment}
-                                machineBrand={ex.machineBrand}
-                                colorStyle={eqStyle}
-                                compact
-                              />
-                            </div>
+                          <Plus className="w-3 h-3" strokeWidth={2.5} />
+                          <span>종목</span>
+                        </button>
+                      </div>
+
+                      {displayedItems.length === 0 ? (
+                        <div className="px-4 py-3.5 text-xs text-stone-400">
+                          등록된 종목이 없습니다.
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-stone-100">
+                          {displayedItems.map((ex) => {
+                            const eqStyle = getEquipmentStyle(ex.equipment, equipmentColors, isDark);
+                            const rowKey = `strength_${ex.id}`;
+                            const isRowDragged =
+                              dragState?.scope === 'strength' &&
+                              dragState.groupKey === part &&
+                              dragState.activeId === ex.id;
+                            return (
+                              <div
+                                key={ex.id}
+                                ref={(el) => {
+                                  dragItemRefs.current[`strength_${part}_${ex.id}`] = el;
+                                }}
+                                className={
+                                  isRowDragged
+                                    ? 'relative z-20 bg-white shadow-md ring-1 ring-stone-300'
+                                    : ''
+                                }
+                              >
+                                <SwipeToDeleteRow
+                                  isOpen={swipedExerciseKey === rowKey}
+                                  onOpenChange={(open) => setSwipedExerciseKey(open ? rowKey : null)}
+                                  onBeforeSwipe={() => {
+                                    if (swipedExerciseKey && swipedExerciseKey !== rowKey) {
+                                      setSwipedExerciseKey(null);
+                                    }
+                                  }}
+                                  onDelete={() =>
+                                    setDeleteExerciseConfirm({
+                                      type: 'strength',
+                                      id: ex.id,
+                                      name: ex.name,
+                                    })
+                                  }
+                                  deleteAriaLabel={`${ex.name} 삭제`}
+                                >
+                                  <div className="w-full px-3 py-3 text-left flex items-center gap-2 select-none">
+                                    {displayedItems.length >= 2 && (
+                                      <button
+                                        type="button"
+                                        data-no-swipe-back="true"
+                                        aria-label={`${ex.name} 순서 이동`}
+                                        onPointerDown={(e) =>
+                                          startReorderDrag(
+                                            e,
+                                            'strength',
+                                            part,
+                                            ex.id,
+                                            displayedItemIds
+                                          )
+                                        }
+                                        onContextMenu={(e) => e.preventDefault()}
+                                        style={{ touchAction: 'none' }}
+                                        className="group w-6 h-6 rounded-lg flex items-center justify-center text-stone-400 active:text-stone-900 active:bg-stone-100 cursor-grab active:cursor-grabbing shrink-0"
+                                      >
+                                        <svg
+                                          viewBox="0 0 24 24"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          strokeWidth="2"
+                                          strokeLinecap="round"
+                                          aria-hidden="true"
+                                          className={`w-3.5 h-3.5 transition-opacity ${
+                                            isRowDragged
+                                              ? 'opacity-100 text-stone-900'
+                                              : 'opacity-45 group-active:opacity-100'
+                                          }`}
+                                        >
+                                          <line x1="5" y1="5" x2="19" y2="5" />
+                                          <line x1="5" y1="12" x2="19" y2="12" />
+                                          <line x1="5" y1="19" x2="19" y2="19" />
+                                        </svg>
+                                      </button>
+                                    )}
+                                    <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                                      <span className="text-sm font-semibold text-stone-900 truncate">
+                                        {ex.name}
+                                      </span>
+                                      <EquipmentBadge
+                                        equipment={ex.equipment}
+                                        machineBrand={ex.machineBrand}
+                                        colorStyle={eqStyle}
+                                        compact
+                                      />
+                                    </div>
+                                  </div>
+                                </SwipeToDeleteRow>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+
+                <section className="space-y-2 pt-2">
+                  <h2 className="text-xs font-bold text-stone-500 px-1">장비 색상</h2>
+                  <div className="grid grid-cols-2 gap-2">
+                    {EQUIPMENT_ORDER.map((eqKey) => {
+                      const style = getEquipmentStyle(eqKey, equipmentColors, isDark);
+                      const defaultHex = INITIAL_EQUIPMENT_COLORS[eqKey];
+                      const isCustomized = style.dotHex.toLowerCase() !== defaultHex.toLowerCase();
+                      return (
+                        <button
+                          key={eqKey}
+                          type="button"
+                          onClick={() =>
+                            setPickerTarget({
+                              type: 'equipment',
+                              key: eqKey,
+                              title: `${style.label} 색상 변경`,
+                              currentColor: style.dotHex,
+                              isCustomized,
+                            })
+                          }
+                          className="bg-white rounded-xl border border-stone-200 px-3 py-2.5 flex items-center justify-between gap-2 active:bg-stone-50 text-left"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className="w-5 h-5 rounded-full border border-black/10 shrink-0"
+                              style={{ backgroundColor: style.dotHex }}
+                            />
+                            <span className="text-xs font-bold text-stone-800">{style.label}</span>
                           </div>
-                        </SwipeToDeleteRow>
+                          <ChevronRight className="w-3.5 h-3.5 text-stone-300 shrink-0" />
+                        </button>
                       );
                     })}
                   </div>
-                )}
-              </section>
-            ))}
-
-            <section className="space-y-2 pt-2">
-              <h2 className="text-xs font-bold text-stone-500 px-1">장비 색상</h2>
-              <div className="grid grid-cols-2 gap-2">
-                {EQUIPMENT_ORDER.map((eqKey) => {
-                  const style = getEquipmentStyle(eqKey, equipmentColors, isDark);
-                  const defaultHex = INITIAL_EQUIPMENT_COLORS[eqKey];
-                  const isCustomized = style.dotHex.toLowerCase() !== defaultHex.toLowerCase();
-                  return (
-                    <button
-                      key={eqKey}
-                      type="button"
-                      onClick={() =>
-                        setPickerTarget({
-                          type: 'equipment',
-                          key: eqKey,
-                          title: `${style.label} 색상 변경`,
-                          currentColor: style.dotHex,
-                          isCustomized,
-                        })
-                      }
-                      className="bg-white rounded-xl border border-stone-200 px-3 py-2.5 flex items-center justify-between gap-2 active:bg-stone-50 text-left"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="w-5 h-5 rounded-full border border-black/10 shrink-0"
-                          style={{ backgroundColor: style.dotHex }}
-                        />
-                        <span className="text-xs font-bold text-stone-800">{style.label}</span>
+                </section>
+              </>
+            ) : (
+              <>
+                <section className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPickerTarget({
+                        type: 'cardio',
+                        key: 'cardio',
+                        title: '유산소 대표 색상 변경',
+                        currentColor: cardioStyle.dotHex,
+                        isCustomized:
+                          cardioStyle.dotHex.toLowerCase() !== INITIAL_CARDIO_COLOR.toLowerCase(),
+                      })
+                    }
+                    className="w-full px-4 py-3.5 flex items-center justify-between gap-3 active:bg-stone-50 text-left"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className="w-6 h-6 rounded-full border border-black/10 shrink-0"
+                        style={{ backgroundColor: cardioStyle.dotHex }}
+                      />
+                      <div>
+                        <p className="text-sm font-bold text-stone-900">유산소 대표 색상</p>
+                        <p className="text-[11px] text-stone-400">달력 도트·분석 그래프에 적용</p>
                       </div>
-                      <ChevronRight className="w-3.5 h-3.5 text-stone-300 shrink-0" />
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          </>
-        ) : (
-          <>
-            <section className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
-              <button
-                type="button"
-                onClick={() =>
-                  setPickerTarget({
-                    type: 'cardio',
-                    key: 'cardio',
-                    title: '유산소 대표 색상 변경',
-                    currentColor: cardioStyle.dotHex,
-                    isCustomized:
-                      cardioStyle.dotHex.toLowerCase() !== INITIAL_CARDIO_COLOR.toLowerCase(),
-                  })
-                }
-                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 active:bg-stone-50 text-left"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    className="w-6 h-6 rounded-full border border-black/10 shrink-0"
-                    style={{ backgroundColor: cardioStyle.dotHex }}
-                  />
-                  <div>
-                    <p className="text-sm font-bold text-stone-900">유산소 대표 색상</p>
-                    <p className="text-[11px] text-stone-400">달력 도트·분석 그래프에 적용</p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
-              </button>
-            </section>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
+                  </button>
+                </section>
 
-            <section className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden divide-y divide-stone-100">
-              {cardioExercises.length === 0 ? (
-                <div className="px-4 py-6 text-center text-xs text-stone-400">
-                  등록된 유산소 종목이 없습니다.
-                </div>
-              ) : (
-                cardioExercises.map((ex) => {
-                  const rowKey = `cardio_${ex.id}`;
-                  return (
-                    <SwipeToDeleteRow
-                      key={ex.id}
-                      isOpen={swipedExerciseKey === rowKey}
-                      onOpenChange={(open) => setSwipedExerciseKey(open ? rowKey : null)}
-                      onBeforeSwipe={() => {
-                        if (swipedExerciseKey && swipedExerciseKey !== rowKey) {
-                          setSwipedExerciseKey(null);
-                        }
-                      }}
-                      onDelete={() =>
-                        setDeleteExerciseConfirm({
-                          type: 'cardio',
-                          id: ex.id,
-                          name: ex.name,
-                        })
-                      }
-                      deleteAriaLabel={`${ex.name} 삭제`}
-                    >
-                      <div className="w-full px-4 py-3.5 text-left flex items-center justify-between gap-2 select-none">
-                        <span className="text-sm font-semibold text-stone-900 truncate">
-                          {ex.name}
-                        </span>
-                      </div>
-                    </SwipeToDeleteRow>
-                  );
-                })
-              )}
-            </section>
-          </>
-        )}
-      </main>
+                <section className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden divide-y divide-stone-100">
+                  {displayedCardioExercises.length === 0 ? (
+                    <div className="px-4 py-6 text-center text-xs text-stone-400">
+                      등록된 유산소 종목이 없습니다.
+                    </div>
+                  ) : (
+                    displayedCardioExercises.map((ex) => {
+                      const rowKey = `cardio_${ex.id}`;
+                      const isRowDragged =
+                        dragState?.scope === 'cardio' && dragState.activeId === ex.id;
+                      return (
+                        <div
+                          key={ex.id}
+                          ref={(el) => {
+                            dragItemRefs.current[`cardio_all_${ex.id}`] = el;
+                          }}
+                          className={
+                            isRowDragged
+                              ? 'relative z-20 bg-white shadow-md ring-1 ring-stone-300'
+                              : ''
+                          }
+                        >
+                          <SwipeToDeleteRow
+                            isOpen={swipedExerciseKey === rowKey}
+                            onOpenChange={(open) => setSwipedExerciseKey(open ? rowKey : null)}
+                            onBeforeSwipe={() => {
+                              if (swipedExerciseKey && swipedExerciseKey !== rowKey) {
+                                setSwipedExerciseKey(null);
+                              }
+                            }}
+                            onDelete={() =>
+                              setDeleteExerciseConfirm({
+                                type: 'cardio',
+                                id: ex.id,
+                                name: ex.name,
+                              })
+                            }
+                            deleteAriaLabel={`${ex.name} 삭제`}
+                          >
+                            <div className="w-full px-3 py-3.5 text-left flex items-center gap-2 select-none">
+                              {displayedCardioExercises.length >= 2 && (
+                                <button
+                                  type="button"
+                                  data-no-swipe-back="true"
+                                  aria-label={`${ex.name} 순서 이동`}
+                                  onPointerDown={(e) =>
+                                    startReorderDrag(e, 'cardio', 'all', ex.id, displayedCardioIds)
+                                  }
+                                  onContextMenu={(e) => e.preventDefault()}
+                                  style={{ touchAction: 'none' }}
+                                  className="group w-6 h-6 rounded-lg flex items-center justify-center text-stone-400 active:text-stone-900 active:bg-stone-100 cursor-grab active:cursor-grabbing shrink-0"
+                                >
+                                  <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    aria-hidden="true"
+                                    className={`w-3.5 h-3.5 transition-opacity ${
+                                      isRowDragged
+                                        ? 'opacity-100 text-stone-900'
+                                        : 'opacity-45 group-active:opacity-100'
+                                    }`}
+                                  >
+                                    <line x1="5" y1="5" x2="19" y2="5" />
+                                    <line x1="5" y1="12" x2="19" y2="12" />
+                                    <line x1="5" y1="19" x2="19" y2="19" />
+                                  </svg>
+                                </button>
+                              )}
+                              <span className="text-sm font-semibold text-stone-900 truncate">
+                                {ex.name}
+                              </span>
+                            </div>
+                          </SwipeToDeleteRow>
+                        </div>
+                      );
+                    })
+                  )}
+                </section>
+              </>
+            )}
+          </main>
+        );
+      })()}
 
       {pickerTarget && (
         <ColorPickerModal

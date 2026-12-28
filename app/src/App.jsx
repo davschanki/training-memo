@@ -401,6 +401,16 @@ export default function App() {
   };
 
   // 드래그 순서 변경
+  const handleReorderBodyParts = useCallback((orderedParts) => {
+    setBodyParts((prev) => {
+      const valid = orderedParts.filter((p) => prev.includes(p));
+      prev.forEach((p) => {
+        if (!valid.includes(p)) valid.push(p);
+      });
+      return valid;
+    });
+  }, []);
+
   const handleReorderExercisesInPart = useCallback((part, orderedIds) => {
     setExercises((prev) => {
       const partMap = {};
@@ -1858,12 +1868,15 @@ export default function App() {
               onUpdateBodySettings={handleUpdateBodySettings}
               onAddBodyPart={handleAddBodyPart}
               onRenameBodyPart={handleRenameBodyPart}
+              onReorderBodyParts={handleReorderBodyParts}
               onAddExerciseInSettings={handleCreateExercise}
               onUpdateExercise={handleUpdateExercise}
               onDeleteExercise={handleDeleteExercise}
+              onReorderExercisesInPart={handleReorderExercisesInPart}
               onAddCardioExercise={handleCreateCardioExercise}
               onUpdateCardioExercise={handleUpdateCardioExercise}
               onDeleteCardioExercise={handleDeleteCardioExercise}
+              onReorderCardioExercises={handleReorderCardioExercises}
               onUpdatePartColor={(part, hex) =>
                 setBodyPartColors((prev) => ({ ...prev, [part]: hex }))
               }
