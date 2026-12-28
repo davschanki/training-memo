@@ -56,6 +56,80 @@ import {
 } from '../components/SettingsModals';
 
 const SWIPE_DELETE_ACTION_WIDTH = 72;
+const DEFAULT_GH_REPO = 'davschanki/trainning-memo-data';
+
+function ClearableInput({
+  id,
+  type = 'text',
+  value,
+  onChange,
+  onClear,
+  placeholder,
+  clearAriaLabel = '내용 지우기',
+  rightSlot = null,
+  ...rest
+}) {
+  const [isFocused, setIsFocused] = useState(false);
+  const inputRef = useRef(null);
+  const blurTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    };
+  }, []);
+
+  const showClear = isFocused && Boolean(value);
+
+  return (
+    <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF9F6] border border-stone-200 focus-within:border-stone-900 transition-colors">
+      <input
+        ref={inputRef}
+        id={id}
+        type={type}
+        value={value}
+        onChange={onChange}
+        onFocus={() => {
+          if (blurTimerRef.current) {
+            clearTimeout(blurTimerRef.current);
+            blurTimerRef.current = null;
+          }
+          setIsFocused(true);
+        }}
+        onBlur={() => {
+          if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+          blurTimerRef.current = setTimeout(() => {
+            setIsFocused(false);
+            blurTimerRef.current = null;
+          }, 120);
+        }}
+        placeholder={placeholder}
+        className="w-full min-w-0 bg-transparent text-base text-stone-900 placeholder:text-stone-300 focus:outline-none py-0.5"
+        {...rest}
+      />
+      {showClear && (
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            if (blurTimerRef.current) {
+              clearTimeout(blurTimerRef.current);
+              blurTimerRef.current = null;
+            }
+            onClear?.();
+            setIsFocused(true);
+            inputRef.current?.focus();
+          }}
+          aria-label={clearAriaLabel}
+          className="p-1 rounded-full text-stone-400 active:bg-stone-200/70 active:text-stone-700 shrink-0"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      )}
+      {rightSlot}
+    </div>
+  );
+}
 
 function SwipeToDeleteRow({
   isOpen,
@@ -509,7 +583,7 @@ export default function SettingsView({
   const [importError, setImportError] = useState('');
 
   // GitHub 자동 백업·동기화 설정 입력 상태
-  const [ghRepo, setGhRepo] = useState(githubSyncConfig?.repo || '');
+  const [ghRepo, setGhRepo] = useState(githubSyncConfig?.repo || DEFAULT_GH_REPO);
   const [ghFilePath, setGhFilePath] = useState(
     githubSyncConfig?.filePath || DEFAULT_GITHUB_SYNC_CONFIG.filePath
   );
@@ -528,7 +602,7 @@ export default function SettingsView({
   const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false);
 
   useEffect(() => {
-    setGhRepo(githubSyncConfig?.repo || '');
+    setGhRepo(githubSyncConfig?.repo || DEFAULT_GH_REPO);
     setGhFilePath(githubSyncConfig?.filePath || DEFAULT_GITHUB_SYNC_CONFIG.filePath);
     setGhBranch(githubSyncConfig?.branch || DEFAULT_GITHUB_SYNC_CONFIG.branch);
     setGhDeviceLabel(githubSyncConfig?.deviceLabel || detectDefaultDeviceLabel());
@@ -1097,16 +1171,16 @@ export default function SettingsView({
                         >
                           저장소 (owner/repo)
                         </label>
-                        <input
+                        <ClearableInput
                           id="gh-sync-repo"
-                          type="text"
                           value={ghRepo}
                           onChange={(e) => setGhRepo(e.target.value)}
-                          placeholder="예: davschanki/training-memo-data"
+                          onClear={() => setGhRepo('')}
+                          clearAriaLabel="저장소 입력 지우기"
+                          placeholder="예: davschanki/trainning-memo-data"
                           autoCapitalize="none"
                           autoCorrect="off"
                           spellCheck={false}
-                          className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-300 focus:outline-none focus:border-stone-900"
                         />
                       </div>
 
@@ -1117,16 +1191,16 @@ export default function SettingsView({
                         >
                           파일명
                         </label>
-                        <input
+                        <ClearableInput
                           id="gh-sync-filepath"
-                          type="text"
                           value={ghFilePath}
                           onChange={(e) => setGhFilePath(e.target.value)}
+                          onClear={() => setGhFilePath('')}
+                          clearAriaLabel="파일명 입력 지우기"
                           placeholder="training-memo-backup.json"
                           autoCapitalize="none"
                           autoCorrect="off"
                           spellCheck={false}
-                          className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-300 focus:outline-none focus:border-stone-900"
                         />
                       </div>
 
@@ -1138,16 +1212,16 @@ export default function SettingsView({
                           >
                             브랜치
                           </label>
-                          <input
+                          <ClearableInput
                             id="gh-sync-branch"
-                            type="text"
                             value={ghBranch}
                             onChange={(e) => setGhBranch(e.target.value)}
+                            onClear={() => setGhBranch('')}
+                            clearAriaLabel="브랜치 입력 지우기"
                             placeholder="main"
                             autoCapitalize="none"
                             autoCorrect="off"
                             spellCheck={false}
-                            className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-300 focus:outline-none focus:border-stone-900"
                           />
                         </div>
                         <div>
@@ -1157,13 +1231,13 @@ export default function SettingsView({
                           >
                             기기 라벨
                           </label>
-                          <input
+                          <ClearableInput
                             id="gh-sync-device"
-                            type="text"
                             value={ghDeviceLabel}
                             onChange={(e) => setGhDeviceLabel(e.target.value)}
+                            onClear={() => setGhDeviceLabel('')}
+                            clearAriaLabel="기기 라벨 입력 지우기"
                             placeholder="예: iPhone"
-                            className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-300 focus:outline-none focus:border-stone-900"
                           />
                         </div>
                       </div>
@@ -1175,32 +1249,33 @@ export default function SettingsView({
                         >
                           Fine-grained PAT
                         </label>
-                        <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF9F6] border border-stone-200 focus-within:border-stone-900 transition-colors">
-                          <input
-                            id="gh-sync-token"
-                            type={showGhToken ? 'text' : 'password'}
-                            value={ghToken}
-                            onChange={(e) => setGhToken(e.target.value)}
-                            placeholder="github_pat_..."
-                            autoComplete="off"
-                            autoCapitalize="none"
-                            autoCorrect="off"
-                            spellCheck={false}
-                            className="w-full bg-transparent text-base text-stone-900 placeholder:text-stone-300 focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowGhToken((prev) => !prev)}
-                            aria-label={showGhToken ? '토큰 숨기기' : '토큰 보기'}
-                            className="p-1 rounded-lg text-stone-400 active:bg-stone-200/60 shrink-0"
-                          >
-                            {showGhToken ? (
-                              <EyeOff className="w-4 h-4" />
-                            ) : (
-                              <Eye className="w-4 h-4" />
-                            )}
-                          </button>
-                        </div>
+                        <ClearableInput
+                          id="gh-sync-token"
+                          type={showGhToken ? 'text' : 'password'}
+                          value={ghToken}
+                          onChange={(e) => setGhToken(e.target.value)}
+                          onClear={() => setGhToken('')}
+                          clearAriaLabel="토큰 입력 지우기"
+                          placeholder="github_pat_..."
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          rightSlot={
+                            <button
+                              type="button"
+                              onClick={() => setShowGhToken((prev) => !prev)}
+                              aria-label={showGhToken ? '토큰 숨기기' : '토큰 보기'}
+                              className="p-1 rounded-lg text-stone-400 active:bg-stone-200/60 shrink-0"
+                            >
+                              {showGhToken ? (
+                                <EyeOff className="w-4 h-4" />
+                              ) : (
+                                <Eye className="w-4 h-4" />
+                              )}
+                            </button>
+                          }
+                        />
                       </div>
 
                       {ghFormError && (
@@ -1349,16 +1424,16 @@ export default function SettingsView({
                     >
                       저장소 (owner/repo)
                     </label>
-                    <input
+                    <ClearableInput
                       id="gh-sync-repo"
-                      type="text"
                       value={ghRepo}
                       onChange={(e) => setGhRepo(e.target.value)}
-                      placeholder="예: davschanki/training-memo-data"
+                      onClear={() => setGhRepo('')}
+                      clearAriaLabel="저장소 입력 지우기"
+                      placeholder="예: davschanki/trainning-memo-data"
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-300 focus:outline-none focus:border-stone-900"
                     />
                   </div>
 
@@ -1369,16 +1444,16 @@ export default function SettingsView({
                     >
                       파일명
                     </label>
-                    <input
+                    <ClearableInput
                       id="gh-sync-filepath"
-                      type="text"
                       value={ghFilePath}
                       onChange={(e) => setGhFilePath(e.target.value)}
+                      onClear={() => setGhFilePath('')}
+                      clearAriaLabel="파일명 입력 지우기"
                       placeholder="training-memo-backup.json"
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-300 focus:outline-none focus:border-stone-900"
                     />
                   </div>
 
@@ -1390,16 +1465,16 @@ export default function SettingsView({
                       >
                         브랜치
                       </label>
-                      <input
+                      <ClearableInput
                         id="gh-sync-branch"
-                        type="text"
                         value={ghBranch}
                         onChange={(e) => setGhBranch(e.target.value)}
+                        onClear={() => setGhBranch('')}
+                        clearAriaLabel="브랜치 입력 지우기"
                         placeholder="main"
                         autoCapitalize="none"
                         autoCorrect="off"
                         spellCheck={false}
-                        className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-300 focus:outline-none focus:border-stone-900"
                       />
                     </div>
                     <div>
@@ -1409,13 +1484,13 @@ export default function SettingsView({
                       >
                         기기 라벨
                       </label>
-                      <input
+                      <ClearableInput
                         id="gh-sync-device"
-                        type="text"
                         value={ghDeviceLabel}
                         onChange={(e) => setGhDeviceLabel(e.target.value)}
+                        onClear={() => setGhDeviceLabel('')}
+                        clearAriaLabel="기기 라벨 입력 지우기"
                         placeholder="예: iPhone"
-                        className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-300 focus:outline-none focus:border-stone-900"
                       />
                     </div>
                   </div>
@@ -1427,28 +1502,29 @@ export default function SettingsView({
                     >
                       Fine-grained PAT
                     </label>
-                    <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF9F6] border border-stone-200 focus-within:border-stone-900 transition-colors">
-                      <input
-                        id="gh-sync-token"
-                        type={showGhToken ? 'text' : 'password'}
-                        value={ghToken}
-                        onChange={(e) => setGhToken(e.target.value)}
-                        placeholder="github_pat_..."
-                        autoComplete="off"
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        className="w-full bg-transparent text-base text-stone-900 placeholder:text-stone-300 focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowGhToken((prev) => !prev)}
-                        aria-label={showGhToken ? '토큰 숨기기' : '토큰 보기'}
-                        className="p-1 rounded-lg text-stone-400 active:bg-stone-200/60 shrink-0"
-                      >
-                        {showGhToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
+                    <ClearableInput
+                      id="gh-sync-token"
+                      type={showGhToken ? 'text' : 'password'}
+                      value={ghToken}
+                      onChange={(e) => setGhToken(e.target.value)}
+                      onClear={() => setGhToken('')}
+                      clearAriaLabel="토큰 입력 지우기"
+                      placeholder="github_pat_..."
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      rightSlot={
+                        <button
+                          type="button"
+                          onClick={() => setShowGhToken((prev) => !prev)}
+                          aria-label={showGhToken ? '토큰 숨기기' : '토큰 보기'}
+                          className="p-1 rounded-lg text-stone-400 active:bg-stone-200/60 shrink-0"
+                        >
+                          {showGhToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      }
+                    />
                   </div>
 
                   {ghFormError && (
