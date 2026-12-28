@@ -5,6 +5,9 @@ import {
   shiftDateKey,
   formatKoreanDate,
   formatDuration,
+  formatDurationSeconds,
+  isDurationExercise,
+  formatSetMetricShort,
   calculate1RM,
   isSetRecorded,
   isCardioLogRecorded,
@@ -12,7 +15,7 @@ import {
   getBodyPartHexColor,
   getEquipmentStyle,
   getCardioStyle,
-  formatWeightDisplay,
+  getEffectiveCardioZone,
   formatCardioMetricsList,
 } from '../utils/workoutUtils';
 import {
@@ -20,6 +23,7 @@ import {
   WorkoutModeToggle,
   AnalysisModeToggle,
   EquipmentBadge,
+  CardioZoneBadge,
 } from '../components/CommonComponents';
 import { MiniBarChart, MiniLineChart } from '../components/Charts';
 
@@ -107,10 +111,12 @@ export default function AnalysisView({
     for (const s of filteredSets) {
       const ex = exerciseMap[s.exerciseId];
       if (!ex) continue;
-      const w = Number(s.weight) || 0;
-      const r = Number(s.reps) || 0;
+      const isDur = isDurationExercise(ex);
+      const w = isDur ? 0 : Number(s.weight) || 0;
+      const r = isDur ? 0 : Number(s.reps) || 0;
+      const dur = isDur ? Number(s.durationSeconds) || 0 : 0;
       const vol = w * r;
-      const rm = calculate1RM(w, r);
+      const rm = isDur ? null : calculate1RM(w, r);
 
       if (!dateMap[s.date]) {
         dateMap[s.date] = {
@@ -120,6 +126,8 @@ export default function AnalysisView({
           max1RM: null,
           maxWeight: 0,
           maxReps: 0,
+          maxDuration: 0,
+          totalDuration: 0,
           exerciseGroups: {},
         };
       }
@@ -128,15 +136,27 @@ export default function AnalysisView({
       bucket.setCount += 1;
       if (w > bucket.maxWeight) bucket.maxWeight = w;
       if (r > bucket.maxReps) bucket.maxReps = r;
+      if (dur > bucket.maxDuration) bucket.maxDuration = dur;
+      bucket.totalDuration += dur;
       if (rm !== null && (bucket.max1RM === null || rm > bucket.max1RM)) {
         bucket.max1RM = rm;
       }
 
       if (!bucket.exerciseGroups[ex.id]) {
-        bucket.exerciseGroups[ex.id] = { exercise: ex, sets: [], volume: 0 };
+        bucket.exerciseGroups[ex.id] = {
+          exercise: ex,
+          sets: [],
+          volume: 0,
+          totalDuration: 0,
+          maxDuration: 0,
+        };
       }
       bucket.exerciseGroups[ex.id].sets.push(s);
       bucket.exerciseGroups[ex.id].volume += vol;
+      bucket.exerciseGroups[ex.id].totalDuration += dur;
+      if (dur > bucket.exerciseGroups[ex.id].maxDuration) {
+        bucket.exerciseGroups[ex.id].maxDuration = dur;
+      }
     }
 
     const allSortedAsc = Object.values(dateMap).sort((a, b) => a.date.localeCompare(b.date));
@@ -153,16 +173,21 @@ export default function AnalysisView({
     let periodTotalSets = 0;
     let periodMaxWeight = 0;
     let periodMax1RM = 0;
+    let periodMaxDuration = 0;
+    let periodTotalDuration = 0;
 
     for (const b of periodSortedAsc) {
       periodTotalVolume += b.volume;
       periodTotalSets += b.setCount;
       if (b.maxWeight > periodMaxWeight) periodMaxWeight = b.maxWeight;
       if (b.max1RM !== null && b.max1RM > periodMax1RM) periodMax1RM = b.max1RM;
+      if (b.maxDuration > periodMaxDuration) periodMaxDuration = b.maxDuration;
+      periodTotalDuration += b.totalDuration;
     }
 
     const overallMaxWeight = allSortedAsc.reduce((m, b) => Math.max(m, b.maxWeight), 0);
     const allSortedDesc = [...allSortedAsc].reverse();
+    const isDurationOnly = isDurationExercise(activeExercise);
 
     return {
       periodSortedAsc,
@@ -172,7 +197,11 @@ export default function AnalysisView({
       periodTotalVolume,
       periodMaxWeight,
       periodMax1RM,
-      isBodyweightOnly: activeExercise?.equipment === 'bodyweight' && overallMaxWeight === 0,
+      periodMaxDuration,
+      periodTotalDuration,
+      isDurationOnly,
+      isBodyweightOnly:
+        !isDurationOnly && activeExercise?.equipment === 'bodyweight' && overallMaxWeight === 0,
     };
   }, [workoutSets, partExercises, activeExercise, cutoffDateKey, period]);
 
@@ -569,6 +598,31 @@ export default function AnalysisView({
                     </p>
                   </div>
                 </>
+              ) : strengthData.isDurationOnly ? (
+                <>
+                  <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                    <p className="text-[10px] font-medium text-stone-400">최장 시간</p>
+                    <p className="text-sm font-bold text-stone-900 mt-0.5">
+                      {strengthData.periodMaxDuration > 0
+                        ? formatDurationSeconds(strengthData.periodMaxDuration)
+                        : '-'}
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                    <p className="text-[10px] font-medium text-stone-400">총 누적 시간</p>
+                    <p className="text-sm font-bold text-stone-900 mt-0.5">
+                      {strengthData.periodTotalDuration > 0
+                        ? formatDurationSeconds(strengthData.periodTotalDuration)
+                        : '-'}
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                    <p className="text-[10px] font-medium text-stone-400">세트 수</p>
+                    <p className="text-sm font-bold text-stone-900 mt-0.5">
+                      {strengthData.periodTotalSets}세트
+                    </p>
+                  </div>
+                </>
               ) : (
                 <>
                   <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
@@ -633,6 +687,64 @@ export default function AnalysisView({
                       color={partHex}
                       unit="세트"
                       emptyText={`${periodLabel} 운동 기록이 없습니다.`}
+                      isDark={isDark}
+                    />
+                  </div>
+                </>
+              ) : strengthData.isDurationOnly ? (
+                <>
+                  <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-bold text-stone-800">일별 최장 시간 (초)</h3>
+                      <span className="text-[10px] font-medium text-stone-400">{periodLabel}</span>
+                    </div>
+                    <MiniLineChart
+                      data={strengthData.periodSortedAsc
+                        .filter((d) => d.maxDuration > 0)
+                        .map((d) => ({
+                          date: d.date,
+                          value: d.maxDuration,
+                          decimals: 0,
+                        }))}
+                      color={partHex}
+                      unit="초"
+                      emptyText={`${periodLabel} 시간 기록이 없습니다.`}
+                      isDark={isDark}
+                    />
+                  </div>
+                  <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-bold text-stone-800">일별 총 누적 시간 (초)</h3>
+                      <span className="text-[10px] font-medium text-stone-400">{periodLabel}</span>
+                    </div>
+                    <MiniBarChart
+                      data={strengthData.periodSortedAsc
+                        .filter((d) => d.totalDuration > 0)
+                        .map((d) => ({
+                          date: d.date,
+                          value: d.totalDuration,
+                          decimals: 0,
+                        }))}
+                      color={partHex}
+                      unit="초"
+                      emptyText={`${periodLabel} 시간 기록이 없습니다.`}
+                      isDark={isDark}
+                    />
+                  </div>
+                  <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-bold text-stone-800">세트 수</h3>
+                      <span className="text-[10px] font-medium text-stone-400">{periodLabel}</span>
+                    </div>
+                    <MiniBarChart
+                      data={strengthData.periodSortedAsc.map((d) => ({
+                        date: d.date,
+                        value: d.setCount,
+                        decimals: 0,
+                      }))}
+                      color={partHex}
+                      unit="세트"
+                      emptyText={`${periodLabel} 기록이 없습니다.`}
                       isDark={isDark}
                     />
                   </div>
@@ -752,6 +864,7 @@ export default function AnalysisView({
                     if (activeExercise && groups.length === 1) {
                       const g = groups[0];
                       const memoSets = g.sets.filter((s) => s.memo && s.memo.trim());
+                      const isDur = isDurationExercise(activeExercise);
                       return (
                         <button
                           key={bucket.date}
@@ -765,14 +878,27 @@ export default function AnalysisView({
                             </span>
                             <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums">
                               <span>{g.sets.length}세트</span>
-                              <span className="text-stone-300">·</span>
-                              <span>{formatNumber(g.volume)}kg</span>
-                              {bucket.max1RM !== null && (
+                              {isDur ? (
+                                g.totalDuration > 0 && (
+                                  <>
+                                    <span className="text-stone-300">·</span>
+                                    <span className="font-semibold text-stone-700">
+                                      총 {formatDurationSeconds(g.totalDuration)}
+                                    </span>
+                                  </>
+                                )
+                              ) : (
                                 <>
                                   <span className="text-stone-300">·</span>
-                                  <span className="font-semibold text-stone-700">
-                                    RM {formatNumber(bucket.max1RM, 1)}
-                                  </span>
+                                  <span>{formatNumber(g.volume)}kg</span>
+                                  {bucket.max1RM !== null && (
+                                    <>
+                                      <span className="text-stone-300">·</span>
+                                      <span className="font-semibold text-stone-700">
+                                        RM {formatNumber(bucket.max1RM, 1)}
+                                      </span>
+                                    </>
+                                  )}
                                 </>
                               )}
                               <ChevronRight className="w-3.5 h-3.5 text-stone-300 ml-0.5" />
@@ -787,7 +913,7 @@ export default function AnalysisView({
                                   className="px-2.5 py-1.5 rounded-lg bg-amber-50/70 border border-amber-200/60 text-xs text-stone-700 leading-relaxed"
                                 >
                                   <span className="font-semibold text-amber-800 mr-1.5 tabular-nums">
-                                    {s.setOrder}세트 · {formatWeightDisplay(s.weight, activeExercise.equipment)}×{s.reps}
+                                    {s.setOrder}세트 · {formatSetMetricShort(s, activeExercise)}
                                   </span>
                                   <span>{s.memo}</span>
                                 </div>
@@ -808,7 +934,11 @@ export default function AnalysisView({
                             {formatKoreanDate(bucket.date)}
                           </span>
                           <span className="text-[11px] text-stone-500">
-                            {bucket.setCount}세트 · {formatNumber(bucket.volume)}kg
+                            {bucket.setCount}세트
+                            {bucket.volume > 0 ? ` · ${formatNumber(bucket.volume)}kg` : ''}
+                            {bucket.totalDuration > 0
+                              ? ` · ${formatDurationSeconds(bucket.totalDuration)}`
+                              : ''}
                           </span>
                         </div>
 
@@ -848,7 +978,7 @@ export default function AnalysisView({
                                         className="px-2.5 py-1.5 rounded-lg bg-amber-50/70 border border-amber-200/60 text-xs text-stone-700 leading-relaxed"
                                       >
                                         <span className="font-semibold text-amber-800 mr-1.5 tabular-nums">
-                                          {s.setOrder}세트 · {formatWeightDisplay(s.weight, g.exercise.equipment)}×{s.reps}
+                                          {s.setOrder}세트 · {formatSetMetricShort(s, g.exercise)}
                                         </span>
                                         <span>{s.memo}</span>
                                       </div>
@@ -900,7 +1030,7 @@ export default function AnalysisView({
                     key={ex.id}
                     type="button"
                     onClick={() => onChangeCardioId(ex.id)}
-                    className={`inline-flex items-center px-3 py-1.5 rounded-lg text-xs shrink-0 border transition-colors bg-white ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs shrink-0 border transition-colors bg-white ${
                       isSelected
                         ? 'font-bold text-stone-900'
                         : 'border-stone-200 text-stone-600 font-medium'
@@ -908,6 +1038,7 @@ export default function AnalysisView({
                     style={isSelected ? { borderColor: cardioStyle.dotHex } : undefined}
                   >
                     <span>{ex.name}</span>
+                    <CardioZoneBadge zone={ex.zone} isDark={isDark} compact />
                   </button>
                 );
               })}
@@ -915,7 +1046,7 @@ export default function AnalysisView({
           </div>
 
           <div className="px-4 pt-4 pb-2 flex items-start justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0 pt-0.5">
+            <div className="flex items-center gap-1.5 min-w-0 pt-0.5 flex-wrap">
               <span
                 className="w-2.5 h-2.5 rounded-full shrink-0"
                 style={{ backgroundColor: cardioStyle.dotHex }}
@@ -923,6 +1054,9 @@ export default function AnalysisView({
               <h2 className="text-base font-bold text-stone-900 truncate">
                 {activeCardioExercise ? activeCardioExercise.name : '유산소 전체'}
               </h2>
+              {activeCardioExercise && (
+                <CardioZoneBadge zone={activeCardioExercise.zone} isDark={isDark} compact />
+              )}
             </div>
 
             <div className="inline-flex items-center p-0.5 rounded-lg bg-[#F0EFEA] border border-stone-200/80 shrink-0">
@@ -1100,6 +1234,7 @@ export default function AnalysisView({
                     <div className="divide-y divide-stone-100">
                       {bucket.logs.map(({ log, exercise }) => {
                         const metrics = formatCardioMetricsList(log);
+                        const effectiveZone = getEffectiveCardioZone(log, exercise);
                         return (
                           <button
                             key={log.id}
@@ -1108,9 +1243,12 @@ export default function AnalysisView({
                             className="w-full text-left px-3 py-2.5 active:bg-stone-50 space-y-1.5"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-bold text-stone-900 truncate">
-                                {exercise.name}
-                              </span>
+                              <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                <span className="text-xs font-bold text-stone-900 truncate">
+                                  {exercise.name}
+                                </span>
+                                <CardioZoneBadge zone={effectiveZone} isDark={isDark} compact />
+                              </div>
                               <div className="flex items-center gap-1 text-[11px] text-stone-500 tabular-nums shrink-0">
                                 <span>{metrics.join(' · ') || '-'}</span>
                                 <ChevronRight className="w-3.5 h-3.5 text-stone-300" />

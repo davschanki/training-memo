@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
-import { EQUIPMENT_META, WEEKDAY_LABELS } from '../constants/tokens';
+import { EQUIPMENT_META, CARDIO_ZONE_META, WEEKDAY_LABELS } from '../constants/tokens';
 import {
   formatDuration,
+  formatDurationSeconds,
+  isDurationExercise,
   getBodyPartHexColor,
   getEquipmentStyle,
   getCardioStyle,
@@ -672,8 +674,22 @@ export default function RoutineView({
                             </div>
                             <p className="text-[11px] text-stone-500 tabular-nums mt-0.5">
                               {isStrength
-                                ? `${EQUIPMENT_META[ex.equipment]?.label || ''} · ${it.targetSets}세트 · ${it.targetReps}회`
-                                : `유산소${it.targetDurationMinutes > 0 ? ` · ${formatDuration(it.targetDurationMinutes)}` : ''}`}
+                                ? isDurationExercise(ex)
+                                  ? `${EQUIPMENT_META[ex.equipment]?.label || ''} · ${it.targetSets}세트${
+                                      it.targetDurationSeconds > 0
+                                        ? ` · ${formatDurationSeconds(it.targetDurationSeconds)}`
+                                        : ''
+                                    }`
+                                  : `${EQUIPMENT_META[ex.equipment]?.label || ''} · ${it.targetSets}세트 · ${it.targetReps}회`
+                                : `유산소${
+                                    ex.zone && CARDIO_ZONE_META[ex.zone]
+                                      ? ` · ${CARDIO_ZONE_META[ex.zone].label}`
+                                      : ''
+                                  }${
+                                    it.targetDurationMinutes > 0
+                                      ? ` · ${formatDuration(it.targetDurationMinutes)}`
+                                      : ''
+                                  }`}
                             </p>
                           </button>
 

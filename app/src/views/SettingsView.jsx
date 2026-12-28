@@ -40,12 +40,14 @@ import {
   getEquipmentStyle,
   getCardioStyle,
   formatNumber,
+  isDurationExercise,
 } from '../utils/workoutUtils';
 import { parseAndValidateBackup, formatExportedAtKorean } from '../utils/backupUtils';
 import { detectDefaultDeviceLabel } from '../utils/githubSyncUtils';
 import {
   WorkoutModeToggle,
   EquipmentBadge,
+  CardioZoneBadge,
   ColorPickerModal,
   ConfirmModal,
 } from '../components/CommonComponents';
@@ -2127,7 +2129,16 @@ export default function SettingsView({
                                         </svg>
                                       </button>
                                     )}
-                                    <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExerciseModal({
+                                          mode: 'edit',
+                                          initialExercise: ex,
+                                        })
+                                      }
+                                      className="flex-1 min-w-0 py-0.5 text-left flex items-center gap-1.5 flex-wrap active:opacity-70"
+                                    >
                                       <span className="text-sm font-semibold text-stone-900 truncate">
                                         {ex.name}
                                       </span>
@@ -2137,7 +2148,12 @@ export default function SettingsView({
                                         colorStyle={eqStyle}
                                         compact
                                       />
-                                    </div>
+                                      {isDurationExercise(ex) && (
+                                        <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] rounded-md border border-stone-200 bg-[#FAF9F6] text-stone-600 font-semibold shrink-0">
+                                          시간
+                                        </span>
+                                      )}
+                                    </button>
                                   </div>
                                 </SwipeToDeleteRow>
                               </div>
@@ -2287,9 +2303,21 @@ export default function SettingsView({
                                   </svg>
                                 </button>
                               )}
-                              <span className="text-sm font-semibold text-stone-900 truncate">
-                                {ex.name}
-                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCardioModal({
+                                    mode: 'edit',
+                                    initialExercise: ex,
+                                  })
+                                }
+                                className="flex-1 min-w-0 py-0.5 text-left flex items-center gap-1.5 flex-wrap active:opacity-70"
+                              >
+                                <span className="text-sm font-semibold text-stone-900 truncate">
+                                  {ex.name}
+                                </span>
+                                <CardioZoneBadge zone={ex.zone} isDark={isDark} compact />
+                              </button>
                             </div>
                           </SwipeToDeleteRow>
                         </div>
@@ -2361,10 +2389,11 @@ export default function SettingsView({
           mode={cardioModal.mode}
           initialExercise={cardioModal.initialExercise}
           cardioExercises={cardioExercises}
+          isDark={isDark}
           onClose={() => setCardioModal(null)}
-          onSubmit={(name) => {
-            if (cardioModal.mode === 'add') onAddCardioExercise(name);
-            else onUpdateCardioExercise(cardioModal.initialExercise.id, name);
+          onSubmit={(payload) => {
+            if (cardioModal.mode === 'add') onAddCardioExercise(payload);
+            else onUpdateCardioExercise(cardioModal.initialExercise.id, payload);
           }}
         />
       )}

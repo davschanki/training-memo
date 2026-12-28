@@ -3,12 +3,15 @@ import { X } from 'lucide-react';
 import {
   splitDuration,
   combineDuration,
+  splitDurationSeconds,
+  combineDurationSeconds,
+  isDurationExercise,
   getBodyPartHexColor,
   getEquipmentStyle,
   getCardioStyle,
   generateId,
 } from '../utils/workoutUtils';
-import { WorkoutModeToggle, EquipmentBadge } from './CommonComponents';
+import { WorkoutModeToggle, EquipmentBadge, CardioZoneBadge } from './CommonComponents';
 
 export default function RoutineItemModal({
   mode,
@@ -31,6 +34,9 @@ export default function RoutineItemModal({
   );
   const [targetSets, setTargetSets] = useState(String(initialItem?.targetSets ?? 3));
   const [targetReps, setTargetReps] = useState(String(initialItem?.targetReps ?? 10));
+  const initialStrengthDur = splitDurationSeconds(initialItem?.targetDurationSeconds ?? 60);
+  const [targetMinStr, setTargetMinStr] = useState(initialStrengthDur.minutes);
+  const [targetSecStr, setTargetSecStr] = useState(initialStrengthDur.seconds);
   const initialDur = splitDuration(initialItem?.targetDurationMinutes ?? 30);
   const [hoursStr, setHoursStr] = useState(initialDur.hours);
   const [minutesStr, setMinutesStr] = useState(initialDur.minutes);
@@ -47,6 +53,11 @@ export default function RoutineItemModal({
     () => exercises.filter((ex) => ex.bodyPart === selectedPart),
     [exercises, selectedPart]
   );
+  const selectedStrengthEx = useMemo(
+    () => exercises.find((ex) => ex.id === exerciseId) || null,
+    [exercises, exerciseId]
+  );
+  const isSelectedDuration = isDurationExercise(selectedStrengthEx);
 
   const handleModeChange = (nextType) => {
     setType(nextType);
@@ -62,13 +73,23 @@ export default function RoutineItemModal({
     e.preventDefault();
     if (!exerciseId) return;
     if (type === 'strength') {
-      onSubmit({
-        id: initialItem?.id || generateId('ri'),
-        type: 'strength',
-        exerciseId,
-        targetSets: Math.max(1, Math.floor(Number(targetSets) || 1)),
-        targetReps: Math.max(1, Math.floor(Number(targetReps) || 1)),
-      });
+      if (isSelectedDuration) {
+        onSubmit({
+          id: initialItem?.id || generateId('ri'),
+          type: 'strength',
+          exerciseId,
+          targetSets: Math.max(1, Math.floor(Number(targetSets) || 1)),
+          targetDurationSeconds: combineDurationSeconds(targetMinStr, targetSecStr) || 60,
+        });
+      } else {
+        onSubmit({
+          id: initialItem?.id || generateId('ri'),
+          type: 'strength',
+          exerciseId,
+          targetSets: Math.max(1, Math.floor(Number(targetSets) || 1)),
+          targetReps: Math.max(1, Math.floor(Number(targetReps) || 1)),
+        });
+      }
     } else {
       onSubmit({
         id: initialItem?.id || generateId('ri'),
@@ -157,52 +178,113 @@ export default function RoutineItemModal({
                         }`}
                       >
                         <span className="text-xs text-stone-900 truncate">{ex.name}</span>
-                        <EquipmentBadge
-                          equipment={ex.equipment}
-                          machineBrand={ex.machineBrand}
-                          colorStyle={eqStyle}
-                          compact
-                        />
+                        <div className="flex items-center gap-1 shrink-0">
+                          {isDurationExercise(ex) && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] rounded-md border border-stone-200 bg-[#FAF9F6] text-stone-600 font-semibold">
+                              시간
+                            </span>
+                          )}
+                          <EquipmentBadge
+                            equipment={ex.equipment}
+                            machineBrand={ex.machineBrand}
+                            colorStyle={eqStyle}
+                            compact
+                          />
+                        </div>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-bold text-stone-600 mb-1">
-                    목표 세트 수
-                  </label>
-                  <div className="flex items-center gap-1 bg-[#FAF9F6] border border-stone-200 rounded-xl px-2 py-1.5">
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min="1"
-                      value={targetSets}
-                      onChange={(e) => setTargetSets(e.target.value)}
-                      className="w-full bg-transparent text-center text-base font-bold text-stone-900 tabular-nums focus:outline-none"
-                    />
-                    <span className="text-xs text-stone-400 shrink-0">세트</span>
+              {isSelectedDuration ? (
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                      목표 세트 수
+                    </label>
+                    <div className="flex items-center gap-1 bg-[#FAF9F6] border border-stone-200 rounded-xl px-2.5 py-1.5">
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min="1"
+                        value={targetSets}
+                        onChange={(e) => setTargetSets(e.target.value)}
+                        className="w-full bg-transparent text-center text-base font-bold text-stone-900 tabular-nums focus:outline-none"
+                      />
+                      <span className="text-xs text-stone-400 shrink-0">세트</span>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                      세트당 목표 시간
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="flex items-center gap-1 bg-[#FAF9F6] border border-stone-200 rounded-xl px-2.5 py-1.5">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={targetMinStr}
+                          onChange={(e) =>
+                            setTargetMinStr(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))
+                          }
+                          placeholder="0"
+                          className="w-full bg-transparent text-center text-base font-bold text-stone-900 tabular-nums focus:outline-none"
+                        />
+                        <span className="text-xs text-stone-400 shrink-0">분</span>
+                      </div>
+                      <div className="flex items-center gap-1 bg-[#FAF9F6] border border-stone-200 rounded-xl px-2.5 py-1.5">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={targetSecStr}
+                          onChange={(e) =>
+                            setTargetSecStr(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))
+                          }
+                          placeholder="0"
+                          className="w-full bg-transparent text-center text-base font-bold text-stone-900 tabular-nums focus:outline-none"
+                        />
+                        <span className="text-xs text-stone-400 shrink-0">초</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-stone-600 mb-1">
-                    목표 횟수
-                  </label>
-                  <div className="flex items-center gap-1 bg-[#FAF9F6] border border-stone-200 rounded-xl px-2 py-1.5">
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min="1"
-                      value={targetReps}
-                      onChange={(e) => setTargetReps(e.target.value)}
-                      className="w-full bg-transparent text-center text-base font-bold text-stone-900 tabular-nums focus:outline-none"
-                    />
-                    <span className="text-xs text-stone-400 shrink-0">회</span>
+              ) : (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                      목표 세트 수
+                    </label>
+                    <div className="flex items-center gap-1 bg-[#FAF9F6] border border-stone-200 rounded-xl px-2 py-1.5">
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min="1"
+                        value={targetSets}
+                        onChange={(e) => setTargetSets(e.target.value)}
+                        className="w-full bg-transparent text-center text-base font-bold text-stone-900 tabular-nums focus:outline-none"
+                      />
+                      <span className="text-xs text-stone-400 shrink-0">세트</span>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                      목표 횟수
+                    </label>
+                    <div className="flex items-center gap-1 bg-[#FAF9F6] border border-stone-200 rounded-xl px-2 py-1.5">
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min="1"
+                        value={targetReps}
+                        onChange={(e) => setTargetReps(e.target.value)}
+                        className="w-full bg-transparent text-center text-base font-bold text-stone-900 tabular-nums focus:outline-none"
+                      />
+                      <span className="text-xs text-stone-400 shrink-0">회</span>
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
             </>
           ) : (
             <>
@@ -216,17 +298,20 @@ export default function RoutineItemModal({
                         key={ex.id}
                         type="button"
                         onClick={() => setExerciseId(ex.id)}
-                        className={`w-full px-3 py-2.5 rounded-xl border text-left flex items-center gap-2 ${
+                        className={`w-full px-3 py-2.5 rounded-xl border text-left flex items-center justify-between gap-2 ${
                           active
                             ? 'border-stone-900 bg-stone-50 font-bold'
                             : 'border-stone-200 bg-white'
                         }`}
                       >
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: cardioStyle.dotHex }}
-                        />
-                        <span className="text-xs text-stone-900 truncate">{ex.name}</span>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: cardioStyle.dotHex }}
+                          />
+                          <span className="text-xs text-stone-900 truncate">{ex.name}</span>
+                        </div>
+                        <CardioZoneBadge zone={ex.zone} isDark={isDark} compact />
                       </button>
                     );
                   })}

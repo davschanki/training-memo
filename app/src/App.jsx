@@ -285,7 +285,13 @@ export default function App() {
     setAnalysisPart((prev) => (prev === oldName ? trimmed : prev));
   };
 
-  const handleCreateExercise = ({ bodyPart, name, equipment, machineBrand }) => {
+  const handleCreateExercise = ({
+    bodyPart,
+    name,
+    equipment,
+    machineBrand,
+    trackingType = 'weight',
+  }) => {
     if (!bodyParts.includes(bodyPart)) setBodyParts((prev) => [...prev, bodyPart]);
     if (!bodyPartColors[bodyPart]) {
       const used = new Set(Object.values(bodyPartColors).map((h) => String(h || '').toLowerCase()));
@@ -296,11 +302,21 @@ export default function App() {
     }
     setExercises((prev) => [
       ...prev,
-      { id: generateId('ex'), bodyPart, name, equipment, machineBrand: machineBrand || '' },
+      {
+        id: generateId('ex'),
+        bodyPart,
+        name,
+        equipment,
+        machineBrand: machineBrand || '',
+        trackingType: trackingType === 'duration' ? 'duration' : 'weight',
+      },
     ]);
   };
 
-  const handleUpdateExercise = (exerciseId, { bodyPart, name, equipment, machineBrand }) => {
+  const handleUpdateExercise = (
+    exerciseId,
+    { bodyPart, name, equipment, machineBrand, trackingType = 'weight' }
+  ) => {
     setExercises((prev) =>
       prev.map((ex) =>
         ex.id === exerciseId
@@ -310,18 +326,48 @@ export default function App() {
               name,
               equipment,
               machineBrand: equipment === 'machine' ? machineBrand || '' : '',
+              trackingType: trackingType === 'duration' ? 'duration' : 'weight',
             }
           : ex
       )
     );
   };
 
-  const handleCreateCardioExercise = (name) => {
-    setCardioExercises((prev) => [...prev, { id: generateId('cardio_ex'), name }]);
+  const handleCreateCardioExercise = (nameOrPayload) => {
+    const payload =
+      typeof nameOrPayload === 'string'
+        ? { name: nameOrPayload, zone: null }
+        : {
+            name: nameOrPayload?.name || '',
+            zone: nameOrPayload?.zone || null,
+          };
+    if (!payload.name.trim()) return;
+    setCardioExercises((prev) => [
+      ...prev,
+      { id: generateId('cardio_ex'), name: payload.name.trim(), zone: payload.zone || null },
+    ]);
   };
 
-  const handleUpdateCardioExercise = (id, name) => {
-    setCardioExercises((prev) => prev.map((ex) => (ex.id === id ? { ...ex, name } : ex)));
+  const handleUpdateCardioExercise = (id, nameOrPayload) => {
+    const payload =
+      typeof nameOrPayload === 'string'
+        ? { name: nameOrPayload, zone: undefined }
+        : {
+            name: nameOrPayload?.name || '',
+            zone: nameOrPayload?.zone ?? null,
+          };
+    if (!payload.name.trim()) return;
+    setCardioExercises((prev) =>
+      prev.map((ex) =>
+        ex.id === id
+          ? {
+              ...ex,
+              name: payload.name.trim(),
+              zone: payload.zone === undefined ? ex.zone || null : payload.zone || null,
+            }
+          : ex
+      )
+    );
   };
 
   const handleDeleteExercise = (exerciseId) => {
@@ -1207,7 +1253,8 @@ export default function App() {
 
     routineItems.forEach((it) => {
       if (it.type === 'strength') {
-        if (!exercises.some((e) => e.id === it.exerciseId)) return;
+        const strengthEx = exercises.find((e) => e.id === it.exerciseId);
+        if (!strengthEx) return;
         if (strategy === 'append' && existingStrengthIds.has(it.exerciseId)) return;
         const count = Math.max(1, Number(it.targetSets) || 1);
         for (let i = 0; i < count; i += 1) {
@@ -1218,17 +1265,20 @@ export default function App() {
             setOrder: i + 1,
             weight: null,
             reps: null,
+            ...(strengthEx.trackingType === 'duration' ? { durationSeconds: null } : {}),
             memo: '',
             isBlankRoutine: true,
           });
         }
       } else if (it.type === 'cardio') {
-        if (!cardioExercises.some((e) => e.id === it.exerciseId)) return;
+        const cardioEx = cardioExercises.find((e) => e.id === it.exerciseId);
+        if (!cardioEx) return;
         if (strategy === 'append' && existingCardioIds.has(it.exerciseId)) return;
         newCardio.push({
           id: generateId('rcardio'),
           date: selectedDate,
           exerciseId: it.exerciseId,
+          zone: cardioEx.zone || null,
           durationMinutes: null,
           distanceKm: null,
           avgHr: null,

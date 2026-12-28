@@ -4,12 +4,14 @@ import { WEEKDAY_LABELS } from '../constants/tokens';
 import {
   formatKoreanDateWithDay,
   formatDuration,
+  isDurationExercise,
   getBodyPartHexColor,
   getEquipmentStyle,
   getCardioStyle,
+  getCardioZoneStyle,
   getOrderedWeekdays,
 } from '../utils/workoutUtils';
-import { WorkoutModeToggle } from '../components/CommonComponents';
+import { WorkoutModeToggle, CardioZoneBadge } from '../components/CommonComponents';
 
 // ============================================================================
 // 3. 종목 선택 화면 (ExercisePickerView)
@@ -379,9 +381,16 @@ export default function ExercisePickerView({
 
                               <div className="flex-1 min-w-0 px-3 py-3 flex items-center justify-between gap-2">
                                 <div className="min-w-0">
-                                  <p className="text-sm font-bold text-stone-900 truncate">
-                                    {ex.name}
-                                  </p>
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <p className="text-sm font-bold text-stone-900 truncate">
+                                      {ex.name}
+                                    </p>
+                                    {isDurationExercise(ex) && (
+                                      <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] rounded-md border border-stone-200 bg-[#FAF9F6] text-stone-600 font-semibold shrink-0">
+                                        시간
+                                      </span>
+                                    )}
+                                  </div>
                                   {ex.equipment === 'machine' && ex.machineBrand && (
                                     <p className="text-[11px] text-stone-400 truncate mt-0.5">
                                       {ex.machineBrand}
@@ -433,6 +442,7 @@ export default function ExercisePickerView({
 
                 return list.map((ex) => {
                   const isBeingDragged = isDraggingCardio && dragState.activeId === ex.id;
+                  const zoneStyle = getCardioZoneStyle(ex.zone, isDark);
                   return (
                     <div
                       key={ex.id}
@@ -447,16 +457,17 @@ export default function ExercisePickerView({
                         type="button"
                         onClick={() => onSelectCardioExercise(ex.id)}
                         className="flex-1 min-w-0 text-left px-4 py-3.5 flex items-center justify-between gap-2 active:bg-stone-50"
-                        style={{ borderLeft: `3px solid ${cardioStyle.barHex}` }}
+                        style={{ borderLeft: `3px solid ${zoneStyle?.barHex || cardioStyle.barHex}` }}
                       >
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0 flex-wrap">
                           <span
                             className="w-2 h-2 rounded-full shrink-0"
-                            style={{ backgroundColor: cardioStyle.dotHex }}
+                            style={{ backgroundColor: zoneStyle?.dotHex || cardioStyle.dotHex }}
                           />
                           <span className="text-sm font-bold text-stone-900 truncate">
                             {ex.name}
                           </span>
+                          <CardioZoneBadge zone={ex.zone} isDark={isDark} compact />
                         </div>
                         {list.length < 2 && (
                           <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />

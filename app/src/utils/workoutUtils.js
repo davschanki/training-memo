@@ -1,6 +1,7 @@
 import {
   PRESET_PART_COLORS,
   EQUIPMENT_META,
+  CARDIO_ZONE_META,
   INITIAL_CARDIO_COLOR,
   DEFAULT_BODY_FIELD_ORDER,
   CARDIO_BASE_META,
@@ -95,6 +96,43 @@ export function combineDuration(hoursStr, minutesStr) {
   return total > 0 ? total : null;
 }
 
+export function isDurationExercise(exercise) {
+  return exercise?.trackingType === 'duration';
+}
+
+export function formatDurationSeconds(totalSeconds) {
+  const sec = Number(totalSeconds);
+  if (!Number.isFinite(sec) || sec <= 0) return '';
+  const rounded = Math.round(sec);
+  const m = Math.floor(rounded / 60);
+  const s = rounded % 60;
+  if (m > 0 && s > 0) return `${m}분 ${s}초`;
+  if (m > 0) return `${m}분`;
+  return `${s}초`;
+}
+
+export function splitDurationSeconds(totalSeconds) {
+  const sec = Number(totalSeconds);
+  if (!Number.isFinite(sec) || sec <= 0) return { minutes: '', seconds: '' };
+  const rounded = Math.round(sec);
+  const m = Math.floor(rounded / 60);
+  const s = rounded % 60;
+  return {
+    minutes: m > 0 ? String(m) : '',
+    seconds: s > 0 ? String(s) : '',
+  };
+}
+
+export function combineDurationSeconds(minutesStr, secondsStr) {
+  const cleanM = String(minutesStr ?? '').trim();
+  const cleanS = String(secondsStr ?? '').trim();
+  if (cleanM === '' && cleanS === '') return null;
+  const m = cleanM === '' ? 0 : Math.max(0, Math.floor(Number(cleanM) || 0));
+  const s = cleanS === '' ? 0 : Math.max(0, Math.floor(Number(cleanS) || 0));
+  const total = m * 60 + s;
+  return total > 0 ? total : null;
+}
+
 // 오코너(O'Conner) 공식: 1RM = 무게 × (1 + 횟수 / 40), 1회는 입력 무게 그대로
 export function calculate1RM(weight, reps) {
   if (weight === null || weight === undefined || weight === '') return null;
@@ -113,8 +151,13 @@ export function isSetRecorded(s) {
     s.weight !== null && s.weight !== undefined && s.weight !== '' && Number(s.weight) > 0;
   const hasReps =
     s.reps !== null && s.reps !== undefined && s.reps !== '' && Number(s.reps) > 0;
+  const hasDuration =
+    s.durationSeconds !== null &&
+    s.durationSeconds !== undefined &&
+    s.durationSeconds !== '' &&
+    Number(s.durationSeconds) > 0;
   const hasMemo = Boolean(s.memo && s.memo.trim());
-  return hasWeight || hasReps || hasMemo;
+  return hasWeight || hasReps || hasDuration || hasMemo;
 }
 
 export function isCardioLogRecorded(log) {
@@ -273,6 +316,25 @@ export function getEquipmentStyle(equipment, equipmentColors, isDark = false) {
 
 export function getCardioStyle(cardioColor, isDark = false) {
   return buildColorStyleFromHex(cardioColor || INITIAL_CARDIO_COLOR, CARDIO_BASE_META, isDark);
+}
+
+export function getCardioZoneStyle(zoneKey, isDark = false) {
+  if (!zoneKey || !CARDIO_ZONE_META[zoneKey]) return null;
+  return buildColorStyleFromHex(null, CARDIO_ZONE_META[zoneKey], isDark);
+}
+
+export function getEffectiveCardioZone(log, exercise) {
+  if (log && log.zone !== undefined) {
+    return log.zone && CARDIO_ZONE_META[log.zone] ? log.zone : null;
+  }
+  return exercise?.zone && CARDIO_ZONE_META[exercise.zone] ? exercise.zone : null;
+}
+
+export function formatSetMetricShort(set, exercise) {
+  if (isDurationExercise(exercise)) {
+    return formatDurationSeconds(set?.durationSeconds) || '-';
+  }
+  return `${formatWeightDisplay(set?.weight, exercise?.equipment)}×${set?.reps ?? '-'}`;
 }
 
 export function getOrderedWeekdays(weekStartDay = 1) {

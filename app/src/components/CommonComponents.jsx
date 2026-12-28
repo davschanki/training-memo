@@ -4,10 +4,13 @@ import { PRESET_PART_COLORS, EQUIPMENT_META } from '../constants/tokens';
 import {
   formatKoreanDate,
   formatDuration,
+  formatDurationSeconds,
+  isDurationExercise,
   calculate1RM,
   isSetRecorded,
   formatNumber,
   formatWeightDisplay,
+  getCardioZoneStyle,
 } from '../utils/workoutUtils';
 
 // ============================================================================
@@ -280,6 +283,25 @@ export function EquipmentBadge({ equipment, machineBrand, colorStyle, compact = 
   );
 }
 
+export function CardioZoneBadge({ zone, isDark = false, compact = false }) {
+  const style = getCardioZoneStyle(zone, isDark);
+  if (!style) return null;
+  return (
+    <span
+      className={`inline-flex items-center rounded-md border font-semibold shrink-0 tabular-nums ${
+        compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'
+      }`}
+      style={{
+        backgroundColor: style.badgeBg,
+        color: style.badgeText,
+        borderColor: style.badgeBorder,
+      }}
+    >
+      {style.label}
+    </span>
+  );
+}
+
 export function ConfirmModal({
   title,
   description,
@@ -442,16 +464,39 @@ export function ColorPickerModal({
 }
 
 export function BestRecordModal({ exercise, allSetsForExercise, equipmentStyle, onClose }) {
+  const isDuration = isDurationExercise(exercise);
+
   const bestRecords = useMemo(() => {
     let maxWeight = null;
     let maxReps = null;
     let max1RM = null;
+    let maxDuration = null;
+    let maxDailyDuration = null;
+    let totalDurationSets = 0;
 
     const sorted = [...allSetsForExercise]
       .filter(isSetRecorded)
       .sort((a, b) => a.date.localeCompare(b.date));
 
+    const dailyDurationMap = {};
+
     for (const s of sorted) {
+      if (isDuration) {
+        const dur = Number(s.durationSeconds) || 0;
+        if (dur > 0) {
+          totalDurationSets += 1;
+          if (!maxDuration || dur > maxDuration.value) {
+            maxDuration = { value: dur, date: s.date };
+          }
+          if (!dailyDurationMap[s.date]) {
+            dailyDurationMap[s.date] = { total: 0, sets: 0, date: s.date };
+          }
+          dailyDurationMap[s.date].total += dur;
+          dailyDurationMap[s.date].sets += 1;
+        }
+        continue;
+      }
+
       const w = Number(s.weight) || 0;
       const r = Number(s.reps) || 0;
       if (w > 0) {
@@ -470,8 +515,16 @@ export function BestRecordModal({ exercise, allSetsForExercise, equipmentStyle, 
       }
     }
 
-    return { maxWeight, maxReps, max1RM };
-  }, [allSetsForExercise]);
+    if (isDuration) {
+      Object.values(dailyDurationMap).forEach((entry) => {
+        if (!maxDailyDuration || entry.total > maxDailyDuration.value) {
+          maxDailyDuration = { value: entry.total, sets: entry.sets, date: entry.date };
+        }
+      });
+    }
+
+    return { maxWeight, maxReps, max1RM, maxDuration, maxDailyDuration, totalDurationSets };
+  }, [allSetsForExercise, isDuration]);
 
   return (
     <div
@@ -501,62 +554,119 @@ export function BestRecordModal({ exercise, allSetsForExercise, equipmentStyle, 
         </div>
 
         <div className="p-4 space-y-2.5">
-          <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
-            <div>
-              <p className="text-[11px] font-medium text-stone-500">최대 중량</p>
-              <p className="text-xs text-stone-400 tabular-nums mt-0.5">
-                {bestRecords.maxWeight ? formatKoreanDate(bestRecords.maxWeight.date) : '기록 없음'}
-              </p>
-            </div>
-            <div className="text-right tabular-nums">
-              <p className="text-lg font-bold text-stone-900">
-                {bestRecords.maxWeight
-                  ? `${formatNumber(bestRecords.maxWeight.value, bestRecords.maxWeight.value % 1 ? 1 : 0)}kg`
-                  : '-'}
-              </p>
-              {bestRecords.maxWeight && (
-                <p className="text-[11px] text-stone-500">{bestRecords.maxWeight.reps}회</p>
-              )}
-            </div>
-          </div>
+          {isDuration ? (
+            <>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                <div>
+                  <p className="text-[11px] font-medium text-stone-500">최장 유지 시간</p>
+                  <p className="text-xs text-stone-400 tabular-nums mt-0.5">
+                    {bestRecords.maxDuration ? formatKoreanDate(bestRecords.maxDuration.date) : '기록 없음'}
+                  </p>
+                </div>
+                <div className="text-right tabular-nums">
+                  <p className="text-lg font-bold text-stone-900">
+                    {bestRecords.maxDuration
+                      ? formatDurationSeconds(bestRecords.maxDuration.value)
+                      : '-'}
+                  </p>
+                </div>
+              </div>
 
-          <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
-            <div>
-              <p className="text-[11px] font-medium text-stone-500">최대 횟수</p>
-              <p className="text-xs text-stone-400 tabular-nums mt-0.5">
-                {bestRecords.maxReps ? formatKoreanDate(bestRecords.maxReps.date) : '기록 없음'}
-              </p>
-            </div>
-            <div className="text-right tabular-nums">
-              <p className="text-lg font-bold text-stone-900">
-                {bestRecords.maxReps ? `${bestRecords.maxReps.value}회` : '-'}
-              </p>
-              {bestRecords.maxReps && (
-                <p className="text-[11px] text-stone-500">
-                  {formatWeightDisplay(bestRecords.maxReps.weight, exercise.equipment)}
-                </p>
-              )}
-            </div>
-          </div>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                <div>
+                  <p className="text-[11px] font-medium text-stone-500">1일 최대 누적 시간</p>
+                  <p className="text-xs text-stone-400 tabular-nums mt-0.5">
+                    {bestRecords.maxDailyDuration
+                      ? formatKoreanDate(bestRecords.maxDailyDuration.date)
+                      : '기록 없음'}
+                  </p>
+                </div>
+                <div className="text-right tabular-nums">
+                  <p className="text-lg font-bold text-stone-900">
+                    {bestRecords.maxDailyDuration
+                      ? formatDurationSeconds(bestRecords.maxDailyDuration.value)
+                      : '-'}
+                  </p>
+                  {bestRecords.maxDailyDuration && (
+                    <p className="text-[11px] text-stone-500">
+                      {bestRecords.maxDailyDuration.sets}세트
+                    </p>
+                  )}
+                </div>
+              </div>
 
-          <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
-            <div>
-              <p className="text-[11px] font-medium text-stone-500">추정 1RM</p>
-              <p className="text-xs text-stone-400 tabular-nums mt-0.5">
-                {bestRecords.max1RM ? formatKoreanDate(bestRecords.max1RM.date) : '기록 없음'}
-              </p>
-            </div>
-            <div className="text-right tabular-nums">
-              <p className="text-lg font-bold text-stone-900">
-                {bestRecords.max1RM ? `${formatNumber(bestRecords.max1RM.value, 1)}kg` : '-'}
-              </p>
-              {bestRecords.max1RM && (
-                <p className="text-[11px] text-stone-500">
-                  {formatNumber(bestRecords.max1RM.weight, bestRecords.max1RM.weight % 1 ? 1 : 0)}kg × {bestRecords.max1RM.reps}회
-                </p>
-              )}
-            </div>
-          </div>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                <div>
+                  <p className="text-[11px] font-medium text-stone-500">누적 기록 세트</p>
+                  <p className="text-xs text-stone-400 mt-0.5">전체 기간 합산</p>
+                </div>
+                <div className="text-right tabular-nums">
+                  <p className="text-lg font-bold text-stone-900">
+                    {bestRecords.totalDurationSets > 0 ? `${bestRecords.totalDurationSets}세트` : '-'}
+                  </p>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                <div>
+                  <p className="text-[11px] font-medium text-stone-500">최대 중량</p>
+                  <p className="text-xs text-stone-400 tabular-nums mt-0.5">
+                    {bestRecords.maxWeight ? formatKoreanDate(bestRecords.maxWeight.date) : '기록 없음'}
+                  </p>
+                </div>
+                <div className="text-right tabular-nums">
+                  <p className="text-lg font-bold text-stone-900">
+                    {bestRecords.maxWeight
+                      ? `${formatNumber(bestRecords.maxWeight.value, bestRecords.maxWeight.value % 1 ? 1 : 0)}kg`
+                      : '-'}
+                  </p>
+                  {bestRecords.maxWeight && (
+                    <p className="text-[11px] text-stone-500">{bestRecords.maxWeight.reps}회</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                <div>
+                  <p className="text-[11px] font-medium text-stone-500">최대 횟수</p>
+                  <p className="text-xs text-stone-400 tabular-nums mt-0.5">
+                    {bestRecords.maxReps ? formatKoreanDate(bestRecords.maxReps.date) : '기록 없음'}
+                  </p>
+                </div>
+                <div className="text-right tabular-nums">
+                  <p className="text-lg font-bold text-stone-900">
+                    {bestRecords.maxReps ? `${bestRecords.maxReps.value}회` : '-'}
+                  </p>
+                  {bestRecords.maxReps && (
+                    <p className="text-[11px] text-stone-500">
+                      {formatWeightDisplay(bestRecords.maxReps.weight, exercise.equipment)}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF9F6] border border-stone-200/70">
+                <div>
+                  <p className="text-[11px] font-medium text-stone-500">추정 1RM</p>
+                  <p className="text-xs text-stone-400 tabular-nums mt-0.5">
+                    {bestRecords.max1RM ? formatKoreanDate(bestRecords.max1RM.date) : '기록 없음'}
+                  </p>
+                </div>
+                <div className="text-right tabular-nums">
+                  <p className="text-lg font-bold text-stone-900">
+                    {bestRecords.max1RM ? `${formatNumber(bestRecords.max1RM.value, 1)}kg` : '-'}
+                  </p>
+                  {bestRecords.max1RM && (
+                    <p className="text-[11px] text-stone-500">
+                      {formatNumber(bestRecords.max1RM.weight, bestRecords.max1RM.weight % 1 ? 1 : 0)}kg × {bestRecords.max1RM.reps}회
+                    </p>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
 
           <button
             type="button"
@@ -571,7 +681,13 @@ export function BestRecordModal({ exercise, allSetsForExercise, equipmentStyle, 
   );
 }
 
-export function CardioBestRecordModal({ exercise, allLogsForExercise, cardioStyle, onClose }) {
+export function CardioBestRecordModal({
+  exercise,
+  allLogsForExercise,
+  cardioStyle,
+  isDark = false,
+  onClose,
+}) {
   const best = useMemo(() => {
     let maxDuration = null;
     let maxDistance = null;
@@ -640,16 +756,20 @@ export function CardioBestRecordModal({ exercise, allLogsForExercise, cardioStyl
             <p className="text-[11px] font-semibold text-amber-700">최고 기록</p>
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
               <h3 className="text-sm font-bold text-stone-900 truncate">{exercise.name}</h3>
-              <span
-                className="inline-flex items-center px-1.5 py-0.5 text-[10px] rounded-md border font-semibold shrink-0"
-                style={{
-                  backgroundColor: cardioStyle.badgeBg,
-                  color: cardioStyle.badgeText,
-                  borderColor: cardioStyle.badgeBorder,
-                }}
-              >
-                유산소
-              </span>
+              {exercise.zone ? (
+                <CardioZoneBadge zone={exercise.zone} isDark={isDark} compact />
+              ) : (
+                <span
+                  className="inline-flex items-center px-1.5 py-0.5 text-[10px] rounded-md border font-semibold shrink-0"
+                  style={{
+                    backgroundColor: cardioStyle.badgeBg,
+                    color: cardioStyle.badgeText,
+                    borderColor: cardioStyle.badgeBorder,
+                  }}
+                >
+                  유산소
+                </span>
+              )}
             </div>
           </div>
         </div>

@@ -1,19 +1,25 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { ChevronDown, Plus, Trophy, X, MessageSquare, ArrowLeft, Pin } from 'lucide-react';
-import { CARDIO_FIELDS, DEFAULT_CARDIO_FIELD_PREFS } from '../constants/tokens';
+import {
+  CARDIO_FIELDS,
+  CARDIO_ZONE_ORDER,
+  DEFAULT_CARDIO_FIELD_PREFS,
+} from '../constants/tokens';
 import {
   formatKoreanDate,
   splitDuration,
   combineDuration,
   isCardioLogRecorded,
   getCardioStyle,
+  getCardioZoneStyle,
+  getEffectiveCardioZone,
   generateId,
   formatCardioMetricsList,
 } from '../utils/workoutUtils';
-import { CardioBestRecordModal } from '../components/CommonComponents';
+import { CardioBestRecordModal, CardioZoneBadge } from '../components/CommonComponents';
 
 // ============================================================================
-// 6. 유산소 기록 화면 (CardioLogView - 시간/분 분리, X 항목 제외 & 기억)
+// 6. 유산소 기록 화면 (CardioLogView - 시간/분 분리, X 항목 제외 & 기억, Zone 1~5 선택)
 // ============================================================================
 
 export default function CardioLogView({
@@ -54,6 +60,9 @@ export default function CardioLogView({
     ...(fieldPrefs || {}),
   }));
 
+  const [selectedZone, setSelectedZone] = useState(() =>
+    getEffectiveCardioZone(existingLog, exercise)
+  );
   const initialDur = splitDuration(existingLog?.durationMinutes);
   const [hoursStr, setHoursStr] = useState(initialDur.hours);
   const [minutesStr, setMinutesStr] = useState(initialDur.minutes);
@@ -111,6 +120,7 @@ export default function CardioLogView({
         id: existingLog?.id || generateId('cardio'),
         date: dateKey,
         exerciseId: exercise.id,
+        zone: selectedZone || null,
         durationMinutes: durMins,
         distanceKm: dist,
         avgHr: hr,
@@ -126,6 +136,7 @@ export default function CardioLogView({
     avgHrStr,
     caloriesStr,
     memo,
+    selectedZone,
     onUpdateFieldPrefs,
     exercise.id,
     onSavePinnedMemo,
@@ -153,6 +164,7 @@ export default function CardioLogView({
   const hasPinnedContent = Boolean(draftPinnedMemo && draftPinnedMemo.trim());
 
   const prevMetrics = previousLog ? formatCardioMetricsList(previousLog) : [];
+  const prevZone = previousLog ? getEffectiveCardioZone(previousLog, exercise) : null;
 
   return (
     <div className="min-h-screen flex flex-col pb-32">
@@ -179,16 +191,20 @@ export default function CardioLogView({
           <div className="min-w-0 pl-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
               <h1 className="text-sm font-bold text-stone-900 truncate">{exercise.name}</h1>
-              <span
-                className="inline-flex items-center px-1.5 py-0.5 text-[10px] rounded-md border font-semibold shrink-0"
-                style={{
-                  backgroundColor: cardioStyle.badgeBg,
-                  color: cardioStyle.badgeText,
-                  borderColor: cardioStyle.badgeBorder,
-                }}
-              >
-                유산소
-              </span>
+              {selectedZone ? (
+                <CardioZoneBadge zone={selectedZone} isDark={isDark} compact />
+              ) : (
+                <span
+                  className="inline-flex items-center px-1.5 py-0.5 text-[10px] rounded-md border font-semibold shrink-0"
+                  style={{
+                    backgroundColor: cardioStyle.badgeBg,
+                    color: cardioStyle.badgeText,
+                    borderColor: cardioStyle.badgeBorder,
+                  }}
+                >
+                  유산소
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-stone-400 tabular-nums">{formatKoreanDate(dateKey)}</p>
           </div>
@@ -231,7 +247,8 @@ export default function CardioLogView({
                 </p>
               ) : (
                 <>
-                  <div className="flex flex-wrap gap-1.5 tabular-nums">
+                  <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+                    {prevZone && <CardioZoneBadge zone={prevZone} isDark={isDark} compact />}
                     {prevMetrics.length > 0 ? (
                       prevMetrics.map((txt, i) => (
                         <span
@@ -306,6 +323,57 @@ export default function CardioLogView({
           </div>
 
           <div className="p-3.5 space-y-3">
+            {/* 심박 존 선택 (선택 사항 - 다시 누르면 해제) */}
+            <div className="space-y-1.5 pb-1 border-b border-stone-100">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-stone-700">
+                  심박 존 <span className="font-normal text-stone-400">(선택)</span>
+                </span>
+                {selectedZone && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedZone(null)}
+                    className="text-[11px] font-medium text-stone-400 active:text-stone-700"
+                  >
+                    선택 해제
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-5 gap-1.5">
+                {CARDIO_ZONE_ORDER.map((zKey) => {
+                  const style = getCardioZoneStyle(zKey, isDark);
+                  const isSelected = selectedZone === zKey;
+                  return (
+                    <button
+                      key={zKey}
+                      type="button"
+                      onClick={() => setSelectedZone((prev) => (prev === zKey ? null : zKey))}
+                      className={`py-2 px-1 rounded-xl border text-center flex flex-col items-center justify-center gap-1 transition-colors ${
+                        isSelected
+                          ? 'font-bold shadow-xs'
+                          : 'bg-[#FAF9F6] border-stone-200 text-stone-500'
+                      }`}
+                      style={
+                        isSelected
+                          ? {
+                              backgroundColor: style.badgeBg,
+                              borderColor: style.barHex,
+                              color: style.badgeText,
+                            }
+                          : undefined
+                      }
+                    >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: style.dotHex }}
+                      />
+                      <span className="text-[11px] tabular-nums leading-none">{style.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {enabledFields.duration && (
               <div className="flex items-center gap-2">
                 <span className="w-20 text-xs font-bold text-stone-700 shrink-0">시간</span>
@@ -468,6 +536,7 @@ export default function CardioLogView({
           exercise={exercise}
           allLogsForExercise={allLogsForExercise}
           cardioStyle={cardioStyle}
+          isDark={isDark}
           onClose={() => setShowBestModal(false)}
         />
       )}

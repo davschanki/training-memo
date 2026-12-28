@@ -7,17 +7,24 @@ import {
 } from '../constants/tokens';
 import {
   formatDuration,
+  formatDurationSeconds,
+  isDurationExercise,
   isSetRecorded,
   isBodyLogRecorded,
   computeBodyMetrics,
   getBodyPartHexColor,
   getEquipmentStyle,
   getCardioStyle,
+  getEffectiveCardioZone,
   formatWeightDisplay,
   formatCardioMetricsList,
   formatNumber,
 } from '../utils/workoutUtils';
-import { HorizontalSwipeRow, EquipmentBadge } from '../components/CommonComponents';
+import {
+  HorizontalSwipeRow,
+  EquipmentBadge,
+  CardioZoneBadge,
+} from '../components/CommonComponents';
 
 // ============================================================================
 // 1. 홈 캘린더 화면 (HomeCalendarView)
@@ -254,17 +261,24 @@ export default function HomeCalendarView({
       const ex = exerciseMap[s.exerciseId];
       if (!ex) continue;
       if (!groups[ex.id]) {
-        groups[ex.id] = { exercise: ex, sets: [], bestSet: null };
+        groups[ex.id] = { exercise: ex, sets: [], bestSet: null, bestDuration: null };
         groupOrder.push(ex.id);
       }
       groups[ex.id].sets.push(s);
 
       if (isSetRecorded(s)) {
-        const w = Number(s.weight) || 0;
-        const r = Number(s.reps) || 0;
-        const prevBest = groups[ex.id].bestSet;
-        if (!prevBest || w > prevBest.weight || (w === prevBest.weight && r > prevBest.reps)) {
-          groups[ex.id].bestSet = { weight: w, reps: r };
+        if (isDurationExercise(ex)) {
+          const dur = Number(s.durationSeconds) || 0;
+          if (dur > 0 && (!groups[ex.id].bestDuration || dur > groups[ex.id].bestDuration)) {
+            groups[ex.id].bestDuration = dur;
+          }
+        } else {
+          const w = Number(s.weight) || 0;
+          const r = Number(s.reps) || 0;
+          const prevBest = groups[ex.id].bestSet;
+          if (!prevBest || w > prevBest.weight || (w === prevBest.weight && r > prevBest.reps)) {
+            groups[ex.id].bestSet = { weight: w, reps: r };
+          }
         }
       }
     }
@@ -651,13 +665,14 @@ export default function HomeCalendarView({
                         근력
                       </div>
                       <div className="divide-y divide-stone-100">
-                        {todaySummary.strengthItems.map(({ exercise, sets, bestSet }) => {
+                        {todaySummary.strengthItems.map(({ exercise, sets, bestSet, bestDuration }) => {
                           const partHex = getBodyPartHexColor(exercise.bodyPart, bodyPartColors);
                           const eqStyle = getEquipmentStyle(
                             exercise.equipment,
                             equipmentColors,
                             isDark
                           );
+                          const isDuration = isDurationExercise(exercise);
                           const memoSets = sets.filter((s) => s.memo && s.memo.trim());
 
                           return (
@@ -691,7 +706,13 @@ export default function HomeCalendarView({
                                   <span className="font-semibold text-stone-700">
                                     {sets.length}세트
                                   </span>
-                                  {bestSet && (
+                                  {isDuration && bestDuration > 0 && (
+                                    <>
+                                      <span className="text-stone-300">·</span>
+                                      <span>최장 {formatDurationSeconds(bestDuration)}</span>
+                                    </>
+                                  )}
+                                  {!isDuration && bestSet && (
                                     <>
                                       <span className="text-stone-300">·</span>
                                       <span>
@@ -727,6 +748,7 @@ export default function HomeCalendarView({
                         {todaySummary.cardioItems.map(({ log, exercise }) => {
                           const metrics = formatCardioMetricsList(log);
                           const hasMemo = Boolean(log.memo && log.memo.trim());
+                          const effectiveZone = getEffectiveCardioZone(log, exercise);
                           return (
                             <button
                               key={log.id}
@@ -739,7 +761,7 @@ export default function HomeCalendarView({
                                 style={{ backgroundColor: cardioStyle.barHex }}
                               />
                               <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-1.5 min-w-0">
+                                <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                                   <span
                                     className="w-1.5 h-1.5 rounded-full shrink-0"
                                     style={{ backgroundColor: cardioStyle.dotHex }}
@@ -747,6 +769,7 @@ export default function HomeCalendarView({
                                   <span className="text-xs font-bold text-stone-900 truncate">
                                     {exercise.name}
                                   </span>
+                                  <CardioZoneBadge zone={effectiveZone} isDark={isDark} compact />
                                 </div>
                                 <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums mt-0.5 truncate">
                                   <span>

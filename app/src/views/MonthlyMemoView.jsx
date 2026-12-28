@@ -2,16 +2,18 @@ import React, { useState, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Calendar, ArrowLeft } from 'lucide-react';
 import {
   formatKoreanDate,
+  formatSetMetricShort,
   getBodyPartHexColor,
   getEquipmentStyle,
   getCardioStyle,
-  formatWeightDisplay,
+  getEffectiveCardioZone,
   formatCardioMetricsList,
 } from '../utils/workoutUtils';
 import {
   HorizontalSwipeRow,
   WorkoutModeToggle,
   EquipmentBadge,
+  CardioZoneBadge,
 } from '../components/CommonComponents';
 
 // ============================================================================
@@ -289,7 +291,7 @@ export default function MonthlyMemoView({
                     key={ex.id}
                     type="button"
                     onClick={() => onChangeCardioId(ex.id)}
-                    className={`inline-flex items-center px-3 py-1.5 rounded-lg text-xs shrink-0 border transition-colors bg-white ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs shrink-0 border transition-colors bg-white ${
                       isSelected
                         ? 'font-bold text-stone-900'
                         : 'border-stone-200 text-stone-600 font-medium'
@@ -297,6 +299,7 @@ export default function MonthlyMemoView({
                     style={isSelected ? { borderColor: cardioStyle.dotHex } : undefined}
                   >
                     <span>{ex.name}</span>
+                    <CardioZoneBadge zone={ex.zone} isDark={isDark} compact />
                   </button>
                 );
               })}
@@ -382,7 +385,7 @@ export default function MonthlyMemoView({
                           className="px-2.5 py-1.5 rounded-lg bg-amber-50/70 border border-amber-200/60 text-xs text-stone-700 leading-relaxed"
                         >
                           <span className="font-semibold text-amber-800 mr-1.5 tabular-nums">
-                            {s.setOrder}세트 · {formatWeightDisplay(s.weight, activeExercise.equipment)}×{s.reps}
+                            {s.setOrder}세트 · {formatSetMetricShort(s, activeExercise)}
                           </span>
                           <span>{s.memo}</span>
                         </div>
@@ -436,7 +439,7 @@ export default function MonthlyMemoView({
                                 className="px-2.5 py-1.5 rounded-lg bg-amber-50/70 border border-amber-200/60 text-xs text-stone-700 leading-relaxed"
                               >
                                 <span className="font-semibold text-amber-800 mr-1.5 tabular-nums">
-                                  {s.setOrder}세트 · {formatWeightDisplay(s.weight, g.exercise.equipment)}×{s.reps}
+                                  {s.setOrder}세트 · {formatSetMetricShort(s, g.exercise)}
                                 </span>
                                 <span>{s.memo}</span>
                               </div>
@@ -464,6 +467,7 @@ export default function MonthlyMemoView({
                 <div className="divide-y divide-stone-100">
                   {bucket.cardioItems.map(({ log, exercise }) => {
                     const metrics = formatCardioMetricsList(log);
+                    const effectiveZone = getEffectiveCardioZone(log, exercise);
                     return (
                       <button
                         key={log.id}
@@ -472,9 +476,12 @@ export default function MonthlyMemoView({
                         className="w-full text-left px-3 py-2.5 active:bg-stone-50 space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-stone-900 truncate">
-                            {exercise.name}
-                          </span>
+                          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                            <span className="text-xs font-bold text-stone-900 truncate">
+                              {exercise.name}
+                            </span>
+                            <CardioZoneBadge zone={effectiveZone} isDark={isDark} compact />
+                          </div>
                           <div className="flex items-center gap-1 text-[11px] text-stone-400 tabular-nums shrink-0">
                             <span>{metrics.join(' · ')}</span>
                             <ChevronRight className="w-3.5 h-3.5 text-stone-300" />

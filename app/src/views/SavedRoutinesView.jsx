@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ChevronDown, ChevronUp, Plus, Trash2, ArrowLeft, Pencil } from 'lucide-react';
-import { EQUIPMENT_META, WEEKDAY_LABELS } from '../constants/tokens';
+import { EQUIPMENT_META, CARDIO_ZONE_META, WEEKDAY_LABELS } from '../constants/tokens';
 import {
   formatDuration,
+  formatDurationSeconds,
+  isDurationExercise,
   getBodyPartHexColor,
   getCardioStyle,
   getOrderedWeekdays,
@@ -206,8 +208,22 @@ export default function SavedRoutinesView({
                         </div>
                         <p className="text-[11px] text-stone-500 tabular-nums mt-0.5">
                           {isStrength
-                            ? `${EQUIPMENT_META[ex.equipment]?.label || ''} · ${it.targetSets}세트 · ${it.targetReps}회`
-                            : `유산소${it.targetDurationMinutes > 0 ? ` · ${formatDuration(it.targetDurationMinutes)}` : ''}`}
+                            ? isDurationExercise(ex)
+                              ? `${EQUIPMENT_META[ex.equipment]?.label || ''} · ${it.targetSets}세트${
+                                  it.targetDurationSeconds > 0
+                                    ? ` · ${formatDurationSeconds(it.targetDurationSeconds)}`
+                                    : ''
+                                }`
+                              : `${EQUIPMENT_META[ex.equipment]?.label || ''} · ${it.targetSets}세트 · ${it.targetReps}회`
+                            : `유산소${
+                                ex.zone && CARDIO_ZONE_META[ex.zone]
+                                  ? ` · ${CARDIO_ZONE_META[ex.zone].label}`
+                                  : ''
+                              }${
+                                it.targetDurationMinutes > 0
+                                  ? ` · ${formatDuration(it.targetDurationMinutes)}`
+                                  : ''
+                              }`}
                         </p>
                       </button>
                       <button
@@ -335,7 +351,22 @@ export default function SavedRoutinesView({
                       />
                       <span className="font-semibold">{ex.name}</span>
                       <span className="text-stone-400 tabular-nums">
-                        {isStrength ? `${it.targetSets}×${it.targetReps}` : formatDuration(it.targetDurationMinutes)}
+                        {isStrength
+                          ? isDurationExercise(ex)
+                            ? `${it.targetSets}세트${
+                                it.targetDurationSeconds > 0
+                                  ? `·${formatDurationSeconds(it.targetDurationSeconds)}`
+                                  : ''
+                              }`
+                            : `${it.targetSets}×${it.targetReps}`
+                          : [
+                              ex.zone && CARDIO_ZONE_META[ex.zone]
+                                ? CARDIO_ZONE_META[ex.zone].shortLabel
+                                : '',
+                              formatDuration(it.targetDurationMinutes),
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                       </span>
                     </span>
                   );

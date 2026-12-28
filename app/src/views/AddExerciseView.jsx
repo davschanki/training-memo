@@ -1,7 +1,15 @@
 import React, { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { EQUIPMENT_ORDER } from '../constants/tokens';
-import { getBodyPartHexColor, getEquipmentStyle } from '../utils/workoutUtils';
+import {
+  EQUIPMENT_ORDER,
+  CARDIO_ZONE_ORDER,
+  STRENGTH_TRACKING_TYPES,
+} from '../constants/tokens';
+import {
+  getBodyPartHexColor,
+  getEquipmentStyle,
+  getCardioZoneStyle,
+} from '../utils/workoutUtils';
 import { WorkoutModeToggle } from '../components/CommonComponents';
 
 // ============================================================================
@@ -25,7 +33,9 @@ export default function AddExerciseView({
   const [exerciseName, setExerciseName] = useState('');
   const [equipment, setEquipment] = useState('dumbbell');
   const [machineBrand, setMachineBrand] = useState('');
+  const [trackingType, setTrackingType] = useState('weight');
   const [cardioName, setCardioName] = useState('');
+  const [cardioZone, setCardioZone] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleSubmit = (e) => {
@@ -36,11 +46,20 @@ export default function AddExerciseView({
         setErrorMsg('유산소 종목 이름을 입력해 주세요.');
         return;
       }
-      if (cardioExercises.some((ex) => ex.name === trimmed)) {
-        setErrorMsg('이미 등록된 유산소 종목입니다.');
+      const normalizedZone = cardioZone || null;
+      if (
+        cardioExercises.some(
+          (ex) => ex.name === trimmed && (ex.zone || null) === normalizedZone
+        )
+      ) {
+        setErrorMsg(
+          normalizedZone
+            ? '동일한 유산소 종목·Zone 조합이 이미 등록되어 있습니다.'
+            : '이미 등록된 유산소 종목입니다.'
+        );
         return;
       }
-      onAddCardioExercise(trimmed);
+      onAddCardioExercise({ name: trimmed, zone: normalizedZone });
       return;
     }
 
@@ -61,14 +80,21 @@ export default function AddExerciseView({
         ex.bodyPart === part &&
         ex.name === name &&
         ex.equipment === equipment &&
-        (ex.machineBrand || '') === brand
+        (ex.machineBrand || '') === brand &&
+        (ex.trackingType || 'weight') === trackingType
     );
     if (isDuplicate) {
       setErrorMsg('동일한 부위·종목·장비 조합이 이미 등록되어 있습니다.');
       return;
     }
 
-    onAddExercise({ bodyPart: part, name, equipment, machineBrand: brand });
+    onAddExercise({
+      bodyPart: part,
+      name,
+      equipment,
+      machineBrand: brand,
+      trackingType,
+    });
   };
 
   return (
@@ -165,7 +191,7 @@ export default function AddExerciseView({
                     setExerciseName(e.target.value);
                     setErrorMsg('');
                   }}
-                  placeholder="ex) 벤치프레스"
+                  placeholder="ex) 벤치프레스, 플랭크"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
                 />
               </div>
@@ -225,24 +251,116 @@ export default function AddExerciseView({
                   />
                 </div>
               )}
+
+              <div className="space-y-2">
+                <span className="block text-xs font-bold text-stone-800">기록 방식</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {STRENGTH_TRACKING_TYPES.map((opt) => {
+                    const isSelected = trackingType === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => {
+                          setTrackingType(opt.key);
+                          setErrorMsg('');
+                        }}
+                        className={`px-3 py-2.5 rounded-xl border text-left transition-colors ${
+                          isSelected
+                            ? 'bg-stone-900 text-white border-stone-900 font-bold shadow-sm'
+                            : 'bg-white border-stone-200 text-stone-600 font-medium'
+                        }`}
+                      >
+                        <p className="text-xs leading-tight">{opt.label}</p>
+                        <p
+                          className={`text-[10px] mt-0.5 ${
+                            isSelected ? 'opacity-75' : 'text-stone-400'
+                          }`}
+                        >
+                          {opt.sub}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </>
         ) : (
-          <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-3 shadow-sm">
-            <label htmlFor="cardio-name-input" className="block text-xs font-bold text-stone-800">
-              유산소 종목 이름
-            </label>
-            <input
-              id="cardio-name-input"
-              type="text"
-              value={cardioName}
-              onChange={(e) => {
-                setCardioName(e.target.value);
-                setErrorMsg('');
-              }}
-              placeholder="ex) 로잉머신, 수영, 일립티컬"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
-            />
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-4 shadow-sm">
+            <div>
+              <label htmlFor="cardio-name-input" className="block text-xs font-bold text-stone-800 mb-1.5">
+                유산소 종목 이름
+              </label>
+              <input
+                id="cardio-name-input"
+                type="text"
+                value={cardioName}
+                onChange={(e) => {
+                  setCardioName(e.target.value);
+                  setErrorMsg('');
+                }}
+                placeholder="ex) 로잉머신, 수영, 일립티컬"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-stone-800">
+                  심박 존 <span className="font-normal text-stone-400">(선택)</span>
+                </span>
+                {cardioZone && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCardioZone(null);
+                      setErrorMsg('');
+                    }}
+                    className="text-[11px] font-medium text-stone-400 active:text-stone-700"
+                  >
+                    선택 해제
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-5 gap-1.5">
+                {CARDIO_ZONE_ORDER.map((zKey) => {
+                  const style = getCardioZoneStyle(zKey, isDark);
+                  const isSelected = cardioZone === zKey;
+                  return (
+                    <button
+                      key={zKey}
+                      type="button"
+                      onClick={() => {
+                        setCardioZone((prev) => (prev === zKey ? null : zKey));
+                        setErrorMsg('');
+                      }}
+                      className={`py-2 px-1 rounded-xl border text-center flex flex-col items-center justify-center gap-1 transition-colors ${
+                        isSelected ? 'font-bold shadow-sm' : 'bg-white border-stone-200 text-stone-600'
+                      }`}
+                      style={
+                        isSelected
+                          ? {
+                              backgroundColor: style.badgeBg,
+                              borderColor: style.barHex,
+                              color: style.badgeText,
+                            }
+                          : undefined
+                      }
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: style.dotHex }}
+                      />
+                      <span className="text-[11px] tabular-nums leading-none">{style.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-stone-400">
+                선택하지 않아도 등록할 수 있습니다. 다시 누르면 해제됩니다.
+              </p>
+            </div>
           </div>
         )}
 

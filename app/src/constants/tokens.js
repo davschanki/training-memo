@@ -144,6 +144,66 @@ export const DEFAULT_CARDIO_FIELD_PREFS = {
   calories: true,
 };
 
+export const CARDIO_ZONE_META = {
+  zone1: {
+    key: 'zone1',
+    label: 'Zone 1',
+    shortLabel: 'Z1',
+    dotHex: '#64748B',
+    badgeBg: '#F1F5F9',
+    badgeText: '#334155',
+    badgeBorder: '#CBD5E1',
+    barHex: '#64748B',
+  },
+  zone2: {
+    key: 'zone2',
+    label: 'Zone 2',
+    shortLabel: 'Z2',
+    dotHex: '#059669',
+    badgeBg: '#ECFDF5',
+    badgeText: '#065F46',
+    badgeBorder: '#A7F3D0',
+    barHex: '#059669',
+  },
+  zone3: {
+    key: 'zone3',
+    label: 'Zone 3',
+    shortLabel: 'Z3',
+    dotHex: '#D97706',
+    badgeBg: '#FFFBEB',
+    badgeText: '#92400E',
+    badgeBorder: '#FDE68A',
+    barHex: '#D97706',
+  },
+  zone4: {
+    key: 'zone4',
+    label: 'Zone 4',
+    shortLabel: 'Z4',
+    dotHex: '#EA580C',
+    badgeBg: '#FFF7ED',
+    badgeText: '#9A3412',
+    badgeBorder: '#FED7AA',
+    barHex: '#EA580C',
+  },
+  zone5: {
+    key: 'zone5',
+    label: 'Zone 5',
+    shortLabel: 'Z5',
+    dotHex: '#E11D48',
+    badgeBg: '#FFF1F2',
+    badgeText: '#9F1239',
+    badgeBorder: '#FECDD3',
+    barHex: '#E11D48',
+  },
+};
+
+export const CARDIO_ZONE_ORDER = ['zone1', 'zone2', 'zone3', 'zone4', 'zone5'];
+
+export const STRENGTH_TRACKING_TYPES = [
+  { key: 'weight', label: '무게 · 횟수', sub: 'kg / 회' },
+  { key: 'duration', label: '시간 (분·초)', sub: '플랭크 등' },
+];
+
 export const EQUIPMENT_ORDER = ['dumbbell', 'barbell', 'machine', 'bodyweight'];
 export const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 export const ANALYSIS_PERIOD_OPTIONS = [

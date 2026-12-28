@@ -1,7 +1,16 @@
 import React, { useState } from 'react';
 import { X, Check } from 'lucide-react';
-import { PRESET_PART_COLORS, EQUIPMENT_ORDER } from '../constants/tokens';
-import { getBodyPartHexColor, getEquipmentStyle } from '../utils/workoutUtils';
+import {
+  PRESET_PART_COLORS,
+  EQUIPMENT_ORDER,
+  CARDIO_ZONE_ORDER,
+  STRENGTH_TRACKING_TYPES,
+} from '../constants/tokens';
+import {
+  getBodyPartHexColor,
+  getEquipmentStyle,
+  getCardioZoneStyle,
+} from '../utils/workoutUtils';
 
 export function BodyPartFormModal({
   mode,
@@ -134,6 +143,9 @@ export function ExerciseFormModal({
   const [name, setName] = useState(initialExercise?.name || '');
   const [equipment, setEquipment] = useState(initialExercise?.equipment || 'dumbbell');
   const [machineBrand, setMachineBrand] = useState(initialExercise?.machineBrand || '');
+  const [trackingType, setTrackingType] = useState(
+    initialExercise?.trackingType === 'duration' ? 'duration' : 'weight'
+  );
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleSubmit = (e) => {
@@ -156,14 +168,15 @@ export function ExerciseFormModal({
         ex.bodyPart === part &&
         ex.name === trimmedName &&
         ex.equipment === equipment &&
-        (ex.machineBrand || '') === brand
+        (ex.machineBrand || '') === brand &&
+        (ex.trackingType || 'weight') === trackingType
     );
     if (isDuplicate) {
       setErrorMsg('동일한 부위·종목·장비 조합이 이미 등록되어 있습니다.');
       return;
     }
 
-    onSubmit({ bodyPart: part, name: trimmedName, equipment, machineBrand: brand });
+    onSubmit({ bodyPart: part, name: trimmedName, equipment, machineBrand: brand, trackingType });
     onClose();
   };
 
@@ -198,7 +211,7 @@ export function ExerciseFormModal({
                 setName(e.target.value);
                 setErrorMsg('');
               }}
-              placeholder="ex) 벤치프레스"
+              placeholder="ex) 벤치프레스, 플랭크"
               autoFocus
               className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
             />
@@ -289,6 +302,39 @@ export function ExerciseFormModal({
             </div>
           )}
 
+          <div className="space-y-1.5">
+            <span className="block text-xs font-bold text-stone-700">기록 방식</span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {STRENGTH_TRACKING_TYPES.map((opt) => {
+                const isSelected = trackingType === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => {
+                      setTrackingType(opt.key);
+                      setErrorMsg('');
+                    }}
+                    className={`px-2.5 py-2 rounded-xl border text-left transition-colors ${
+                      isSelected
+                        ? 'bg-stone-900 text-white border-stone-900 font-bold'
+                        : 'bg-white border-stone-200 text-stone-600 font-medium'
+                    }`}
+                  >
+                    <p className="text-xs leading-tight">{opt.label}</p>
+                    <p
+                      className={`text-[10px] mt-0.5 ${
+                        isSelected ? 'opacity-75' : 'text-stone-400'
+                      }`}
+                    >
+                      {opt.sub}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {errorMsg && <p className="text-xs font-semibold text-rose-600">{errorMsg}</p>}
 
           <div className="flex gap-2 pt-1">
@@ -312,8 +358,16 @@ export function ExerciseFormModal({
   );
 }
 
-export function CardioExerciseFormModal({ mode, initialExercise, cardioExercises, onClose, onSubmit }) {
+export function CardioExerciseFormModal({
+  mode,
+  initialExercise,
+  cardioExercises,
+  isDark = false,
+  onClose,
+  onSubmit,
+}) {
   const [name, setName] = useState(initialExercise?.name || '');
+  const [zone, setZone] = useState(initialExercise?.zone || null);
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleSubmit = (e) => {
@@ -323,14 +377,22 @@ export function CardioExerciseFormModal({ mode, initialExercise, cardioExercises
       setErrorMsg('유산소 종목 이름을 입력해 주세요.');
       return;
     }
+    const normalizedZone = zone || null;
     const isDuplicate = cardioExercises.some(
-      (ex) => (mode === 'add' || ex.id !== initialExercise?.id) && ex.name === trimmed
+      (ex) =>
+        (mode === 'add' || ex.id !== initialExercise?.id) &&
+        ex.name === trimmed &&
+        (ex.zone || null) === normalizedZone
     );
     if (isDuplicate) {
-      setErrorMsg('이미 등록된 유산소 종목입니다.');
+      setErrorMsg(
+        normalizedZone
+          ? '동일한 유산소 종목·Zone 조합이 이미 등록되어 있습니다.'
+          : '이미 등록된 유산소 종목입니다.'
+      );
       return;
     }
-    onSubmit(trimmed);
+    onSubmit({ name: trimmed, zone: normalizedZone });
     onClose();
   };
 
@@ -353,17 +415,78 @@ export function CardioExerciseFormModal({ mode, initialExercise, cardioExercises
         </div>
 
         <form onSubmit={handleSubmit} className="p-4 space-y-4">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setErrorMsg('');
-            }}
-            placeholder="ex) 로잉머신"
-            autoFocus
-            className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
-          />
+          <div>
+            <label htmlFor="settings-cardio-name" className="block text-xs font-bold text-stone-700 mb-1.5">
+              유산소 종목 이름
+            </label>
+            <input
+              id="settings-cardio-name"
+              type="text"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setErrorMsg('');
+              }}
+              placeholder="ex) 로잉머신"
+              autoFocus
+              className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-stone-700">
+                심박 존 <span className="font-normal text-stone-400">(선택)</span>
+              </span>
+              {zone && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZone(null);
+                    setErrorMsg('');
+                  }}
+                  className="text-[11px] font-medium text-stone-400 active:text-stone-700"
+                >
+                  선택 해제
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-5 gap-1">
+              {CARDIO_ZONE_ORDER.map((zKey) => {
+                const style = getCardioZoneStyle(zKey, isDark);
+                const isSelected = zone === zKey;
+                return (
+                  <button
+                    key={zKey}
+                    type="button"
+                    onClick={() => {
+                      setZone((prev) => (prev === zKey ? null : zKey));
+                      setErrorMsg('');
+                    }}
+                    className={`py-2 px-0.5 rounded-xl border text-center flex flex-col items-center justify-center gap-1 transition-colors ${
+                      isSelected ? 'font-bold shadow-xs' : 'bg-white border-stone-200 text-stone-600'
+                    }`}
+                    style={
+                      isSelected
+                        ? {
+                            backgroundColor: style.badgeBg,
+                            borderColor: style.barHex,
+                            color: style.badgeText,
+                          }
+                        : undefined
+                    }
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: style.dotHex }}
+                    />
+                    <span className="text-[10px] tabular-nums leading-none">{style.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {errorMsg && <p className="text-xs font-semibold text-rose-600">{errorMsg}</p>}
           <div className="flex gap-2">
             <button

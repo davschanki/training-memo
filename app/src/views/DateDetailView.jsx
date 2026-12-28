@@ -3,13 +3,16 @@ import { ChevronRight, Plus, Trash2, MessageSquare, ArrowLeft } from 'lucide-rea
 import {
   formatKoreanDateWithDay,
   formatDuration,
+  formatDurationSeconds,
+  isDurationExercise,
   calculate1RM,
   isSetRecorded,
   formatNumber,
   getBodyPartHexColor,
   getEquipmentStyle,
+  getEffectiveCardioZone,
 } from '../utils/workoutUtils';
-import { EquipmentBadge, ConfirmModal } from '../components/CommonComponents';
+import { EquipmentBadge, CardioZoneBadge, ConfirmModal } from '../components/CommonComponents';
 
 const SWIPE_DELETE_ACTION_WIDTH = 76;
 
@@ -397,51 +400,85 @@ export default function DateDetailView({
                         </button>
 
                         <div className="px-3 py-2">
-                          <div className="grid grid-cols-[40px_1fr_1fr_1fr] gap-1 pb-1.5 border-b border-stone-100 text-[10px] font-semibold text-stone-400 text-center">
-                            <span>세트</span>
-                            <span>무게(kg)</span>
-                            <span>횟수</span>
-                            <span>RM</span>
-                          </div>
+                          {isDurationExercise(exercise) ? (
+                            <>
+                              <div className="grid grid-cols-[44px_1fr] gap-1 pb-1.5 border-b border-stone-100 text-[10px] font-semibold text-stone-400 text-center">
+                                <span>세트</span>
+                                <span>유지 시간</span>
+                              </div>
 
-                          <div className="divide-y divide-stone-100">
-                            {sets.map((s) => {
-                              const hasW = s.weight !== null && s.weight !== undefined && s.weight !== '';
-                              const hasR = s.reps !== null && s.reps !== undefined && s.reps !== '';
-                              const rm = calculate1RM(s.weight, s.reps);
-                              const hasMemo = Boolean(s.memo && s.memo.trim());
+                              <div className="divide-y divide-stone-100">
+                                {sets.map((s) => {
+                                  const durLabel = formatDurationSeconds(s.durationSeconds);
+                                  const hasMemo = Boolean(s.memo && s.memo.trim());
+                                  return (
+                                    <div key={s.id} className="py-2">
+                                      <div className="grid grid-cols-[44px_1fr] gap-1 items-center text-xs tabular-nums text-center">
+                                        <span className="font-bold text-stone-500">{s.setOrder}</span>
+                                        <span className="font-semibold text-stone-900">
+                                          {durLabel || '-'}
+                                        </span>
+                                      </div>
 
-                              return (
-                                <div key={s.id} className="py-2">
-                                  <div className="grid grid-cols-[40px_1fr_1fr_1fr] gap-1 items-center text-xs tabular-nums text-center">
-                                    <span className="font-bold text-stone-500">{s.setOrder}</span>
-                                    <span className="font-semibold text-stone-900">
-                                      {!hasW
-                                        ? '-'
-                                        : Number(s.weight) === 0 && exercise.equipment === 'bodyweight'
-                                        ? '맨몸'
-                                        : formatNumber(
-                                            Number(s.weight) || 0,
-                                            Number(s.weight) % 1 ? 1 : 0
-                                          )}
-                                    </span>
-                                    <span className="font-semibold text-stone-800">
-                                      {hasR ? s.reps : '-'}
-                                    </span>
-                                    <span className="text-stone-400">
-                                      {rm !== null ? formatNumber(rm, 1) : '-'}
-                                    </span>
-                                  </div>
-
-                                  {hasMemo && (
-                                    <div className="mt-1.5 ml-10 mr-1 px-2.5 py-1 rounded-lg bg-[#FAF9F6] border border-stone-200/70 text-[11px] text-stone-600 leading-relaxed">
-                                      {s.memo}
+                                      {hasMemo && (
+                                        <div className="mt-1.5 ml-11 mr-1 px-2.5 py-1 rounded-lg bg-[#FAF9F6] border border-stone-200/70 text-[11px] text-stone-600 leading-relaxed">
+                                          {s.memo}
+                                        </div>
+                                      )}
                                     </div>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
+                                  );
+                                })}
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="grid grid-cols-[40px_1fr_1fr_1fr] gap-1 pb-1.5 border-b border-stone-100 text-[10px] font-semibold text-stone-400 text-center">
+                                <span>세트</span>
+                                <span>무게(kg)</span>
+                                <span>횟수</span>
+                                <span>RM</span>
+                              </div>
+
+                              <div className="divide-y divide-stone-100">
+                                {sets.map((s) => {
+                                  const hasW = s.weight !== null && s.weight !== undefined && s.weight !== '';
+                                  const hasR = s.reps !== null && s.reps !== undefined && s.reps !== '';
+                                  const rm = calculate1RM(s.weight, s.reps);
+                                  const hasMemo = Boolean(s.memo && s.memo.trim());
+
+                                  return (
+                                    <div key={s.id} className="py-2">
+                                      <div className="grid grid-cols-[40px_1fr_1fr_1fr] gap-1 items-center text-xs tabular-nums text-center">
+                                        <span className="font-bold text-stone-500">{s.setOrder}</span>
+                                        <span className="font-semibold text-stone-900">
+                                          {!hasW
+                                            ? '-'
+                                            : Number(s.weight) === 0 && exercise.equipment === 'bodyweight'
+                                            ? '맨몸'
+                                            : formatNumber(
+                                                Number(s.weight) || 0,
+                                                Number(s.weight) % 1 ? 1 : 0
+                                              )}
+                                        </span>
+                                        <span className="font-semibold text-stone-800">
+                                          {hasR ? s.reps : '-'}
+                                        </span>
+                                        <span className="text-stone-400">
+                                          {rm !== null ? formatNumber(rm, 1) : '-'}
+                                        </span>
+                                      </div>
+
+                                      {hasMemo && (
+                                        <div className="mt-1.5 ml-10 mr-1 px-2.5 py-1 rounded-lg bg-[#FAF9F6] border border-stone-200/70 text-[11px] text-stone-600 leading-relaxed">
+                                          {s.memo}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </>
+                          )}
                         </div>
                       </article>
                     </SwipeToDeleteCard>
@@ -455,6 +492,7 @@ export default function DateDetailView({
                 <h2 className="text-xs font-bold text-stone-500 px-1">유산소</h2>
                 {dayData.cardioList.map(({ log, exercise }) => {
                   const hasMemo = Boolean(log.memo && log.memo.trim());
+                  const effectiveZone = getEffectiveCardioZone(log, exercise);
                   const metricChips = [];
                   if (log.durationMinutes !== null && Number(log.durationMinutes) > 0) {
                     metricChips.push({ label: '시간', val: formatDuration(log.durationMinutes) });
@@ -498,9 +536,12 @@ export default function DateDetailView({
                           onClick={() => onOpenCardioLog(exercise.id, log.id)}
                           className="w-full text-left px-3.5 py-2.5 border-b border-stone-100 flex items-center justify-between gap-2 active:bg-stone-50 transition-colors"
                         >
-                          <h3 className="text-base font-bold text-stone-900 truncate leading-snug min-w-0">
-                            {exercise.name}
-                          </h3>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <h3 className="text-base font-bold text-stone-900 truncate leading-snug">
+                              {exercise.name}
+                            </h3>
+                            <CardioZoneBadge zone={effectiveZone} isDark={isDark} compact />
+                          </div>
                           <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
                         </button>
 

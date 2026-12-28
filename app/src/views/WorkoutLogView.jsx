@@ -2,6 +2,10 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { ChevronDown, Plus, Trophy, Trash2, MessageSquare, ArrowLeft, Pin } from 'lucide-react';
 import {
   formatKoreanDate,
+  formatDurationSeconds,
+  splitDurationSeconds,
+  combineDurationSeconds,
+  isDurationExercise,
   calculate1RM,
   isSetRecorded,
   formatNumber,
@@ -30,6 +34,7 @@ export default function WorkoutLogView({
   saveDraftRef,
 }) {
   const eqStyle = getEquipmentStyle(exercise.equipment, equipmentColors, isDark);
+  const isDuration = isDurationExercise(exercise);
 
   const previousSession = useMemo(() => {
     const prevSets = allSetsForExercise.filter((s) => s.date < dateKey && isSetRecorded(s));
@@ -50,22 +55,29 @@ export default function WorkoutLogView({
       .sort((a, b) => a.setOrder - b.setOrder);
 
     if (existing.length > 0) {
-      return existing.map((s) => ({
-        id: s.id,
-        weight:
-          s.weight === null || s.weight === undefined
-            ? ''
-            : String(s.weight),
-        reps: s.reps === null || s.reps === undefined ? '' : String(s.reps),
-        memo: s.memo || '',
-        isBlankRoutine: Boolean(s.isBlankRoutine && !isSetRecorded(s)),
-      }));
+      return existing.map((s) => {
+        const dur = splitDurationSeconds(s.durationSeconds);
+        return {
+          id: s.id,
+          weight:
+            s.weight === null || s.weight === undefined
+              ? ''
+              : String(s.weight),
+          reps: s.reps === null || s.reps === undefined ? '' : String(s.reps),
+          minutes: dur.minutes,
+          seconds: dur.seconds,
+          memo: s.memo || '',
+          isBlankRoutine: Boolean(s.isBlankRoutine && !isSetRecorded(s)),
+        };
+      });
     }
 
     return Array.from({ length: 4 }, (_, idx) => ({
       id: generateId(`row_${idx}`),
       weight: exercise.equipment === 'bodyweight' ? '0' : '',
       reps: '',
+      minutes: '',
+      seconds: '',
       memo: '',
       isBlankRoutine: false,
     }));
@@ -79,9 +91,39 @@ export default function WorkoutLogView({
   const buildValidSets = useCallback(() => {
     const valid = [];
     rows.forEach((row) => {
+      const hasMemo = Boolean(row.memo && row.memo.trim());
+      if (isDuration) {
+        const durSec = combineDurationSeconds(row.minutes, row.seconds);
+        if (durSec !== null || hasMemo) {
+          valid.push({
+            id: row.id || generateId('set'),
+            date: dateKey,
+            exerciseId: exercise.id,
+            setOrder: valid.length + 1,
+            weight: null,
+            reps: null,
+            durationSeconds: durSec,
+            memo: row.memo.trim(),
+            isBlankRoutine: false,
+          });
+        } else if (row.isBlankRoutine) {
+          valid.push({
+            id: row.id || generateId('set'),
+            date: dateKey,
+            exerciseId: exercise.id,
+            setOrder: valid.length + 1,
+            weight: null,
+            reps: null,
+            durationSeconds: null,
+            memo: '',
+            isBlankRoutine: true,
+          });
+        }
+        return;
+      }
+
       const hasWeight = row.weight !== '' && !Number.isNaN(Number(row.weight));
       const hasReps = row.reps !== '' && Number(row.reps) > 0;
-      const hasMemo = Boolean(row.memo && row.memo.trim());
       if (hasReps || (hasWeight && Number(row.weight) > 0) || hasMemo) {
         valid.push({
           id: row.id || generateId('set'),
@@ -107,7 +149,7 @@ export default function WorkoutLogView({
       }
     });
     return valid;
-  }, [rows, dateKey, exercise.id]);
+  }, [rows, dateKey, exercise.id, isDuration]);
 
   const liveAllSetsForBest = useMemo(() => {
     const others = allSetsForExercise.filter((s) => s.date !== dateKey);
@@ -129,6 +171,8 @@ export default function WorkoutLogView({
           id: generateId('row'),
           weight: last?.weight ?? (exercise.equipment === 'bodyweight' ? '0' : ''),
           reps: last?.reps ?? '',
+          minutes: last?.minutes ?? '',
+          seconds: last?.seconds ?? '',
           memo: '',
           isBlankRoutine: false,
         },
@@ -232,6 +276,35 @@ export default function WorkoutLogView({
                 <p className="text-xs text-stone-400 text-center py-3">
                   이전 수행 기록이 없습니다. 첫 기록을 남겨보세요!
                 </p>
+              ) : isDuration ? (
+                <div className="space-y-1">
+                  <div className="grid grid-cols-[44px_1fr] gap-1 pb-1 border-b border-stone-100 text-[10px] font-semibold text-stone-400 text-center">
+                    <span>세트</span>
+                    <span>유지 시간</span>
+                  </div>
+
+                  <div className="divide-y divide-stone-100">
+                    {previousSession.sets.map((s) => {
+                      const hasMemo = Boolean(s.memo && s.memo.trim());
+                      return (
+                        <div key={s.id} className="py-1.5">
+                          <div className="grid grid-cols-[44px_1fr] gap-1 items-center text-xs tabular-nums text-center">
+                            <span className="font-bold text-stone-400">{s.setOrder}</span>
+                            <span className="font-semibold text-stone-800">
+                              {formatDurationSeconds(s.durationSeconds) || '-'}
+                            </span>
+                          </div>
+                          {hasMemo && (
+                            <div className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50/80 border border-amber-200/70 text-xs text-stone-700 leading-relaxed flex items-start gap-1.5">
+                              <MessageSquare className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                              <span>{s.memo}</span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               ) : (
                 <div className="space-y-1">
                   <div className="grid grid-cols-[34px_1fr_52px_62px] gap-1 pb-1 border-b border-stone-100 text-[10px] font-semibold text-stone-400 text-center">
@@ -317,7 +390,7 @@ export default function WorkoutLogView({
           style={{ borderTop: `3px solid ${eqStyle.barHex}` }}
         >
           <div className="px-3.5 py-2.5 border-b border-stone-100 flex items-center justify-between">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-xs font-bold text-stone-900">오늘 세트 기록</span>
               <EquipmentBadge
                 equipment={exercise.equipment}
@@ -325,18 +398,32 @@ export default function WorkoutLogView({
                 colorStyle={eqStyle}
                 compact
               />
+              {isDuration && (
+                <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] rounded-md border border-stone-200 bg-[#FAF9F6] text-stone-600 font-semibold shrink-0">
+                  시간
+                </span>
+              )}
             </div>
-            <span className="text-[11px] text-stone-400 tabular-nums">{rows.length}세트</span>
+            <span className="text-[11px] text-stone-400 tabular-nums shrink-0">{rows.length}세트</span>
           </div>
 
           <div className="px-3 py-2">
-            <div className="grid grid-cols-[30px_1fr_1fr_58px_30px] gap-1.5 pb-2 border-b border-stone-100 text-[10px] font-semibold text-stone-400 text-center">
-              <span>세트</span>
-              <span>무게 (kg)</span>
-              <span>횟수</span>
-              <span>RM</span>
-              <span />
-            </div>
+            {isDuration ? (
+              <div className="grid grid-cols-[30px_1fr_1fr_30px] gap-1.5 pb-2 border-b border-stone-100 text-[10px] font-semibold text-stone-400 text-center">
+                <span>세트</span>
+                <span>분</span>
+                <span>초</span>
+                <span />
+              </div>
+            ) : (
+              <div className="grid grid-cols-[30px_1fr_1fr_58px_30px] gap-1.5 pb-2 border-b border-stone-100 text-[10px] font-semibold text-stone-400 text-center">
+                <span>세트</span>
+                <span>무게 (kg)</span>
+                <span>횟수</span>
+                <span>RM</span>
+                <span />
+              </div>
+            )}
 
             {rows.length === 0 ? (
               <div className="py-8 text-center text-xs text-stone-400">
@@ -345,50 +432,105 @@ export default function WorkoutLogView({
             ) : (
               <div className="divide-y divide-stone-100">
                 {rows.map((row, idx) => {
-                  const rm = calculate1RM(row.weight, row.reps);
+                  const rm = isDuration ? null : calculate1RM(row.weight, row.reps);
                   return (
                     <div key={row.id} className="py-2.5 space-y-1.5">
-                      <div className="grid grid-cols-[30px_1fr_1fr_58px_30px] gap-1.5 items-center">
-                        <span className="text-xs font-bold text-stone-500 text-center tabular-nums">
-                          {idx + 1}
-                        </span>
+                      {isDuration ? (
+                        <div className="grid grid-cols-[30px_1fr_1fr_30px] gap-1.5 items-center">
+                          <span className="text-xs font-bold text-stone-500 text-center tabular-nums">
+                            {idx + 1}
+                          </span>
 
-                        <input
-                          type="number"
-                          inputMode="decimal"
-                          step="0.5"
-                          min="0"
-                          value={row.weight}
-                          onChange={(e) => handleRowChange(row.id, 'weight', e.target.value)}
-                          placeholder="-"
-                          aria-label={`${idx + 1}세트 무게`}
-                          className="w-full px-2 py-2 rounded-xl bg-[#FAF9F6] border border-stone-200 text-center text-base font-semibold text-stone-900 tabular-nums focus:outline-none focus:border-stone-900"
-                        />
+                          <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FAF9F6] border border-stone-200 focus-within:border-stone-900">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={row.minutes}
+                              onChange={(e) =>
+                                handleRowChange(
+                                  row.id,
+                                  'minutes',
+                                  e.target.value.replace(/[^0-9]/g, '').slice(0, 3)
+                                )
+                              }
+                              placeholder="0"
+                              aria-label={`${idx + 1}세트 분`}
+                              className="w-full bg-transparent text-center text-base font-semibold text-stone-900 tabular-nums focus:outline-none"
+                            />
+                            <span className="text-xs text-stone-400 shrink-0">분</span>
+                          </div>
 
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          min="0"
-                          value={row.reps}
-                          onChange={(e) => handleRowChange(row.id, 'reps', e.target.value)}
-                          placeholder="-"
-                          aria-label={`${idx + 1}세트 횟수`}
-                          className="w-full px-2 py-2 rounded-xl bg-[#FAF9F6] border border-stone-200 text-center text-base font-semibold text-stone-900 tabular-nums focus:outline-none focus:border-stone-900"
-                        />
+                          <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FAF9F6] border border-stone-200 focus-within:border-stone-900">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={row.seconds}
+                              onChange={(e) =>
+                                handleRowChange(
+                                  row.id,
+                                  'seconds',
+                                  e.target.value.replace(/[^0-9]/g, '').slice(0, 4)
+                                )
+                              }
+                              placeholder="0"
+                              aria-label={`${idx + 1}세트 초`}
+                              className="w-full bg-transparent text-center text-base font-semibold text-stone-900 tabular-nums focus:outline-none"
+                            />
+                            <span className="text-xs text-stone-400 shrink-0">초</span>
+                          </div>
 
-                        <div className="text-center text-xs font-medium text-stone-400 tabular-nums">
-                          {rm !== null ? `${formatNumber(rm, 1)}` : '-'}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRow(row.id)}
+                            aria-label={`${idx + 1}세트 삭제`}
+                            className="p-1.5 rounded-lg text-stone-300 active:text-rose-500 active:bg-rose-50 flex items-center justify-center"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
+                      ) : (
+                        <div className="grid grid-cols-[30px_1fr_1fr_58px_30px] gap-1.5 items-center">
+                          <span className="text-xs font-bold text-stone-500 text-center tabular-nums">
+                            {idx + 1}
+                          </span>
 
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteRow(row.id)}
-                          aria-label={`${idx + 1}세트 삭제`}
-                          className="p-1.5 rounded-lg text-stone-300 active:text-rose-500 active:bg-rose-50 flex items-center justify-center"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            step="0.5"
+                            min="0"
+                            value={row.weight}
+                            onChange={(e) => handleRowChange(row.id, 'weight', e.target.value)}
+                            placeholder="-"
+                            aria-label={`${idx + 1}세트 무게`}
+                            className="w-full px-2 py-2 rounded-xl bg-[#FAF9F6] border border-stone-200 text-center text-base font-semibold text-stone-900 tabular-nums focus:outline-none focus:border-stone-900"
+                          />
+
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min="0"
+                            value={row.reps}
+                            onChange={(e) => handleRowChange(row.id, 'reps', e.target.value)}
+                            placeholder="-"
+                            aria-label={`${idx + 1}세트 횟수`}
+                            className="w-full px-2 py-2 rounded-xl bg-[#FAF9F6] border border-stone-200 text-center text-base font-semibold text-stone-900 tabular-nums focus:outline-none focus:border-stone-900"
+                          />
+
+                          <div className="text-center text-xs font-medium text-stone-400 tabular-nums">
+                            {rm !== null ? `${formatNumber(rm, 1)}` : '-'}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRow(row.id)}
+                            aria-label={`${idx + 1}세트 삭제`}
+                            className="p-1.5 rounded-lg text-stone-300 active:text-rose-500 active:bg-rose-50 flex items-center justify-center"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
 
                       <div className="pl-[36px] pr-[36px]">
                         <input
