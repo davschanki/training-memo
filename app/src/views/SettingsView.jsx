@@ -56,7 +56,7 @@ import {
 } from '../components/SettingsModals';
 
 const SWIPE_DELETE_ACTION_WIDTH = 72;
-const DEFAULT_GH_REPO = 'davschanki/trainning-memo-data';
+const DEFAULT_GH_REPO = 'davschanki/training-memo-data';
 
 function ClearableInput({
   id,
@@ -1177,7 +1177,7 @@ export default function SettingsView({
                           onChange={(e) => setGhRepo(e.target.value)}
                           onClear={() => setGhRepo('')}
                           clearAriaLabel="저장소 입력 지우기"
-                          placeholder="예: davschanki/trainning-memo-data"
+                          placeholder="예: davschanki/training-memo-data"
                           autoCapitalize="none"
                           autoCorrect="off"
                           spellCheck={false}
@@ -1430,7 +1430,7 @@ export default function SettingsView({
                       onChange={(e) => setGhRepo(e.target.value)}
                       onClear={() => setGhRepo('')}
                       clearAriaLabel="저장소 입력 지우기"
-                      placeholder="예: davschanki/trainning-memo-data"
+                      placeholder="예: davschanki/training-memo-data"
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
