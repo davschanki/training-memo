@@ -24,6 +24,7 @@ import {
   RefreshCw,
   Unlink,
   AlertCircle,
+  Trash2,
 } from 'lucide-react';
 import {
   PRESET_PART_COLORS,
@@ -54,6 +55,199 @@ import {
   CardioExerciseFormModal,
 } from '../components/SettingsModals';
 
+const SWIPE_DELETE_ACTION_WIDTH = 72;
+
+function SwipeToDeleteRow({
+  isOpen,
+  onOpenChange,
+  onBeforeSwipe,
+  onDelete,
+  deleteAriaLabel,
+  children,
+}) {
+  const [dragOffset, setDragOffset] = useState(null);
+  const dragRef = useRef(null);
+  const suppressClickRef = useRef(false);
+  const isOpenRef = useRef(isOpen);
+  const onOpenChangeRef = useRef(onOpenChange);
+  const onBeforeSwipeRef = useRef(onBeforeSwipe);
+  const removeListenersRef = useRef(null);
+
+  isOpenRef.current = isOpen;
+  onOpenChangeRef.current = onOpenChange;
+  onBeforeSwipeRef.current = onBeforeSwipe;
+
+  useEffect(() => {
+    return () => {
+      if (removeListenersRef.current) {
+        removeListenersRef.current();
+        removeListenersRef.current = null;
+      }
+    };
+  }, []);
+
+  const handlePointerDown = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    if (removeListenersRef.current) {
+      removeListenersRef.current();
+      removeListenersRef.current = null;
+    }
+
+    const baseOffset = isOpenRef.current ? -SWIPE_DELETE_ACTION_WIDTH : 0;
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: Date.now(),
+      baseOffset,
+      locked: null,
+      currentOffset: baseOffset,
+    };
+
+    const handleMove = (ev) => {
+      const state = dragRef.current;
+      if (!state || ev.pointerId !== state.pointerId) return;
+
+      const dx = ev.clientX - state.startX;
+      const dy = ev.clientY - state.startY;
+
+      if (state.locked === null) {
+        if (Math.hypot(dx, dy) < 8) return;
+        if (Math.abs(dy) >= Math.abs(dx)) {
+          dragRef.current = null;
+          detach();
+          return;
+        }
+        if (!isOpenRef.current && dx > 0) {
+          dragRef.current = null;
+          detach();
+          return;
+        }
+        state.locked = 'swipe';
+        onBeforeSwipeRef.current?.();
+        suppressClickRef.current = true;
+      }
+
+      if (state.locked === 'swipe') {
+        const raw = state.baseOffset + dx;
+        let nextOffset;
+        if (raw > 0) {
+          nextOffset = 0;
+        } else if (raw >= -SWIPE_DELETE_ACTION_WIDTH) {
+          nextOffset = raw;
+        } else {
+          nextOffset = Math.max(
+            -SWIPE_DELETE_ACTION_WIDTH - 24,
+            -SWIPE_DELETE_ACTION_WIDTH + (raw + SWIPE_DELETE_ACTION_WIDTH) * 0.25
+          );
+        }
+        state.currentOffset = nextOffset;
+        setDragOffset(nextOffset);
+      }
+    };
+
+    const handleEnd = (ev) => {
+      const state = dragRef.current;
+      if (!state || (ev && ev.pointerId !== state.pointerId)) return;
+
+      dragRef.current = null;
+      detach();
+
+      if (state.locked === 'swipe') {
+        const elapsed = Math.max(1, Date.now() - state.startTime);
+        const velocity = (state.currentOffset - state.baseOffset) / elapsed;
+        let shouldOpen;
+        if (state.baseOffset === 0) {
+          shouldOpen =
+            state.currentOffset <= -34 || (state.currentOffset <= -18 && velocity <= -0.3);
+        } else {
+          shouldOpen = !(
+            state.currentOffset >= -SWIPE_DELETE_ACTION_WIDTH + 22 ||
+            (state.currentOffset >= -SWIPE_DELETE_ACTION_WIDTH + 12 && velocity >= 0.3)
+          );
+        }
+        setDragOffset(null);
+        onOpenChangeRef.current?.(shouldOpen);
+        setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    const detach = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
+      if (removeListenersRef.current === detach) {
+        removeListenersRef.current = null;
+      }
+    };
+
+    removeListenersRef.current = detach;
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleEnd);
+    window.addEventListener('pointercancel', handleEnd);
+  };
+
+  const handleClickCapture = (e) => {
+    if (suppressClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClickRef.current = false;
+      return;
+    }
+    if (isOpenRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      onOpenChangeRef.current?.(false);
+    }
+  };
+
+  const displayOffset = dragOffset !== null ? dragOffset : isOpen ? -SWIPE_DELETE_ACTION_WIDTH : 0;
+  const isRevealed = isOpen || displayOffset < -1;
+
+  return (
+    <div
+      className="relative overflow-hidden"
+      data-no-swipe-back={isOpen ? 'true' : undefined}
+    >
+      <div
+        className={`absolute inset-0 bg-rose-600 flex justify-end transition-opacity duration-150 ${
+          isRevealed ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            onOpenChange(false);
+            onDelete();
+          }}
+          aria-label={deleteAriaLabel}
+          tabIndex={isOpen ? 0 : -1}
+          style={{ width: `${SWIPE_DELETE_ACTION_WIDTH}px` }}
+          className="h-full flex items-center justify-center text-white active:bg-rose-700 transition-colors shrink-0"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div
+        onPointerDown={handlePointerDown}
+        onClickCapture={handleClickCapture}
+        style={{
+          transform: `translate3d(${displayOffset}px, 0, 0)`,
+          transition: dragOffset !== null ? 'none' : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+          touchAction: 'pan-y',
+        }}
+        className="relative z-10 bg-white"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export default function SettingsView({
   screen,
   onChangeScreen,
@@ -73,8 +267,10 @@ export default function SettingsView({
   onRenameBodyPart,
   onAddExerciseInSettings,
   onUpdateExercise,
+  onDeleteExercise,
   onAddCardioExercise,
   onUpdateCardioExercise,
+  onDeleteCardioExercise,
   onUpdatePartColor,
   onUpdateEquipmentColor,
   onResetEquipmentColor,
@@ -98,6 +294,8 @@ export default function SettingsView({
   const cardioStyle = getCardioStyle(cardioColor, isDark);
   const fileInputRef = useRef(null);
   const [manageMode, setManageMode] = useState('strength');
+  const [swipedExerciseKey, setSwipedExerciseKey] = useState(null);
+  const [deleteExerciseConfirm, setDeleteExerciseConfirm] = useState(null);
   const [pickerTarget, setPickerTarget] = useState(null);
   const [partModal, setPartModal] = useState(null);
   const [exerciseModal, setExerciseModal] = useState(null);
@@ -1425,7 +1623,13 @@ export default function SettingsView({
       </header>
 
       <div className="px-4 pt-4">
-        <WorkoutModeToggle mode={manageMode} onChange={setManageMode} />
+        <WorkoutModeToggle
+          mode={manageMode}
+          onChange={(nextMode) => {
+            setSwipedExerciseKey(null);
+            setManageMode(nextMode);
+          }}
+        />
       </div>
 
       <main className="px-4 pt-4 space-y-4 flex-1">
@@ -1499,27 +1703,40 @@ export default function SettingsView({
                   <div className="divide-y divide-stone-100">
                     {items.map((ex) => {
                       const eqStyle = getEquipmentStyle(ex.equipment, equipmentColors, isDark);
+                      const rowKey = `strength_${ex.id}`;
                       return (
-                        <button
+                        <SwipeToDeleteRow
                           key={ex.id}
-                          type="button"
-                          onClick={() => setExerciseModal({ mode: 'edit', initialExercise: ex })}
-                          aria-label={`${ex.name} 편집`}
-                          className="w-full px-4 py-3 text-left flex items-center justify-between gap-2 active:bg-stone-50"
+                          isOpen={swipedExerciseKey === rowKey}
+                          onOpenChange={(open) => setSwipedExerciseKey(open ? rowKey : null)}
+                          onBeforeSwipe={() => {
+                            if (swipedExerciseKey && swipedExerciseKey !== rowKey) {
+                              setSwipedExerciseKey(null);
+                            }
+                          }}
+                          onDelete={() =>
+                            setDeleteExerciseConfirm({
+                              type: 'strength',
+                              id: ex.id,
+                              name: ex.name,
+                            })
+                          }
+                          deleteAriaLabel={`${ex.name} 삭제`}
                         >
-                          <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
-                            <span className="text-sm font-semibold text-stone-900 truncate">
-                              {ex.name}
-                            </span>
-                            <EquipmentBadge
-                              equipment={ex.equipment}
-                              machineBrand={ex.machineBrand}
-                              colorStyle={eqStyle}
-                              compact
-                            />
+                          <div className="w-full px-4 py-3 text-left flex items-center justify-between gap-2 select-none">
+                            <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                              <span className="text-sm font-semibold text-stone-900 truncate">
+                                {ex.name}
+                              </span>
+                              <EquipmentBadge
+                                equipment={ex.equipment}
+                                machineBrand={ex.machineBrand}
+                                colorStyle={eqStyle}
+                                compact
+                              />
+                            </div>
                           </div>
-                          <Pencil className="w-3.5 h-3.5 text-stone-300 shrink-0" />
-                        </button>
+                        </SwipeToDeleteRow>
                       );
                     })}
                   </div>
@@ -1600,17 +1817,35 @@ export default function SettingsView({
                   등록된 유산소 종목이 없습니다.
                 </div>
               ) : (
-                cardioExercises.map((ex) => (
-                  <button
-                    key={ex.id}
-                    type="button"
-                    onClick={() => setCardioModal({ mode: 'edit', initialExercise: ex })}
-                    className="w-full px-4 py-3.5 text-left flex items-center justify-between gap-2 active:bg-stone-50"
-                  >
-                    <span className="text-sm font-semibold text-stone-900 truncate">{ex.name}</span>
-                    <Pencil className="w-3.5 h-3.5 text-stone-300 shrink-0" />
-                  </button>
-                ))
+                cardioExercises.map((ex) => {
+                  const rowKey = `cardio_${ex.id}`;
+                  return (
+                    <SwipeToDeleteRow
+                      key={ex.id}
+                      isOpen={swipedExerciseKey === rowKey}
+                      onOpenChange={(open) => setSwipedExerciseKey(open ? rowKey : null)}
+                      onBeforeSwipe={() => {
+                        if (swipedExerciseKey && swipedExerciseKey !== rowKey) {
+                          setSwipedExerciseKey(null);
+                        }
+                      }}
+                      onDelete={() =>
+                        setDeleteExerciseConfirm({
+                          type: 'cardio',
+                          id: ex.id,
+                          name: ex.name,
+                        })
+                      }
+                      deleteAriaLabel={`${ex.name} 삭제`}
+                    >
+                      <div className="w-full px-4 py-3.5 text-left flex items-center justify-between gap-2 select-none">
+                        <span className="text-sm font-semibold text-stone-900 truncate">
+                          {ex.name}
+                        </span>
+                      </div>
+                    </SwipeToDeleteRow>
+                  );
+                })
               )}
             </section>
           </>
@@ -1679,6 +1914,26 @@ export default function SettingsView({
           onSubmit={(name) => {
             if (cardioModal.mode === 'add') onAddCardioExercise(name);
             else onUpdateCardioExercise(cardioModal.initialExercise.id, name);
+          }}
+        />
+      )}
+
+      {deleteExerciseConfirm && (
+        <ConfirmModal
+          title="종목 삭제"
+          description={`"${deleteExerciseConfirm.name}" 종목을 삭제할까요?\n해당 종목의 기록과 루틴 항목도 함께 삭제되며, 삭제 후에는 복구할 수 없습니다.`}
+          confirmLabel="삭제"
+          danger
+          onCancel={() => setDeleteExerciseConfirm(null)}
+          onConfirm={() => {
+            const target = deleteExerciseConfirm;
+            setDeleteExerciseConfirm(null);
+            setSwipedExerciseKey(null);
+            if (target.type === 'strength') {
+              onDeleteExercise?.(target.id);
+            } else {
+              onDeleteCardioExercise?.(target.id);
+            }
           }}
         />
       )}

@@ -324,6 +324,82 @@ export default function App() {
     setCardioExercises((prev) => prev.map((ex) => (ex.id === id ? { ...ex, name } : ex)));
   };
 
+  const handleDeleteExercise = (exerciseId) => {
+    const target = exercises.find((ex) => ex.id === exerciseId);
+    setExercises((prev) => prev.filter((ex) => ex.id !== exerciseId));
+    setWorkoutSets((prev) => prev.filter((s) => s.exerciseId !== exerciseId));
+    setPinnedMemos((prev) => {
+      if (!(exerciseId in prev)) return prev;
+      const next = { ...prev };
+      delete next[exerciseId];
+      return next;
+    });
+    setWeeklyRoutines((prev) => {
+      const next = {};
+      for (const [dow, items] of Object.entries(prev)) {
+        next[dow] = (items || []).filter(
+          (it) => !(it.type === 'strength' && it.exerciseId === exerciseId)
+        );
+      }
+      return next;
+    });
+    setSavedRoutines((prev) =>
+      prev.map((preset) => ({
+        ...preset,
+        items: (preset.items || []).filter(
+          (it) => !(it.type === 'strength' && it.exerciseId === exerciseId)
+        ),
+      }))
+    );
+    setActiveExerciseId((prev) => (prev === exerciseId ? null : prev));
+    setAnalysisExerciseId((prev) => (prev === exerciseId ? 'ALL' : prev));
+    setAnalysisWorkoutView((prev) => (prev?.exerciseId === exerciseId ? null : prev));
+    if (target) {
+      showToast(`'${target.name}' 종목을 삭제했습니다.`);
+    }
+  };
+
+  const handleDeleteCardioExercise = (exerciseId) => {
+    const target = cardioExercises.find((ex) => ex.id === exerciseId);
+    setCardioExercises((prev) => prev.filter((ex) => ex.id !== exerciseId));
+    setCardioLogs((prev) => prev.filter((l) => l.exerciseId !== exerciseId));
+    setCardioPinnedMemos((prev) => {
+      if (!(exerciseId in prev)) return prev;
+      const next = { ...prev };
+      delete next[exerciseId];
+      return next;
+    });
+    setCardioFieldPrefs((prev) => {
+      if (!(exerciseId in prev)) return prev;
+      const next = { ...prev };
+      delete next[exerciseId];
+      return next;
+    });
+    setWeeklyRoutines((prev) => {
+      const next = {};
+      for (const [dow, items] of Object.entries(prev)) {
+        next[dow] = (items || []).filter(
+          (it) => !(it.type === 'cardio' && it.exerciseId === exerciseId)
+        );
+      }
+      return next;
+    });
+    setSavedRoutines((prev) =>
+      prev.map((preset) => ({
+        ...preset,
+        items: (preset.items || []).filter(
+          (it) => !(it.type === 'cardio' && it.exerciseId === exerciseId)
+        ),
+      }))
+    );
+    setActiveCardioId((prev) => (prev === exerciseId ? null : prev));
+    setAnalysisCardioId((prev) => (prev === exerciseId ? 'ALL' : prev));
+    setAnalysisCardioView((prev) => (prev?.exerciseId === exerciseId ? null : prev));
+    if (target) {
+      showToast(`'${target.name}' 종목을 삭제했습니다.`);
+    }
+  };
+
   // 드래그 순서 변경
   const handleReorderExercisesInPart = useCallback((part, orderedIds) => {
     setExercises((prev) => {
@@ -1784,8 +1860,10 @@ export default function App() {
               onRenameBodyPart={handleRenameBodyPart}
               onAddExerciseInSettings={handleCreateExercise}
               onUpdateExercise={handleUpdateExercise}
+              onDeleteExercise={handleDeleteExercise}
               onAddCardioExercise={handleCreateCardioExercise}
               onUpdateCardioExercise={handleUpdateCardioExercise}
+              onDeleteCardioExercise={handleDeleteCardioExercise}
               onUpdatePartColor={(part, hex) =>
                 setBodyPartColors((prev) => ({ ...prev, [part]: hex }))
               }
