@@ -1,13 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { ChevronRight } from 'lucide-react';
 import { ANALYSIS_PERIOD_OPTIONS } from '../constants/tokens';
 import {
   shiftDateKey,
-  formatKoreanDate,
   formatDuration,
   formatDurationSeconds,
   isDurationExercise,
-  formatSetMetricShort,
   calculate1RM,
   isSetRecorded,
   isCardioLogRecorded,
@@ -15,8 +12,6 @@ import {
   getBodyPartHexColor,
   getEquipmentStyle,
   getCardioStyle,
-  getEffectiveCardioZone,
-  formatCardioMetricsList,
 } from '../utils/workoutUtils';
 import {
   HorizontalSwipeRow,
@@ -52,9 +47,6 @@ export default function AnalysisView({
   onChangeExerciseId,
   onChangeCardioId,
   onChangePeriod,
-  onOpenHistoryRecord,
-  onOpenCardioHistoryRecord,
-  onOpenMonthlyMemos,
   onSwitchToBodyAnalysis,
 }) {
   const safePart = bodyParts.includes(selectedPart) ? selectedPart : bodyParts[0] || '';
@@ -186,12 +178,10 @@ export default function AnalysisView({
     }
 
     const overallMaxWeight = allSortedAsc.reduce((m, b) => Math.max(m, b.maxWeight), 0);
-    const allSortedDesc = [...allSortedAsc].reverse();
     const isDurationOnly = isDurationExercise(activeExercise);
 
     return {
       periodSortedAsc,
-      recentHistory: allSortedDesc.slice(0, 3),
       periodTotalSets,
       periodSessions: periodSortedAsc.length,
       periodTotalVolume,
@@ -290,7 +280,6 @@ export default function AnalysisView({
 
     return {
       periodSortedAsc,
-      recentHistory: [...allSortedAsc].reverse().slice(0, 3),
       sessions: periodSortedAsc.length,
       totalDuration,
       totalDistance,
@@ -653,7 +642,7 @@ export default function AnalysisView({
               )}
             </div>
 
-            <div className="px-4 py-3 space-y-4">
+            <div className="px-4 pt-3 pb-4 space-y-4">
               {safeExerciseId === 'ALL' ? (
                 <>
                   <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
@@ -847,163 +836,6 @@ export default function AnalysisView({
                 </>
               )}
             </div>
-
-            <section className="border-t border-stone-100 px-4 py-4 space-y-3 bg-[#FAF9F6]/40">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-stone-800">일자별 상세 히스토리</h3>
-                <span className="text-[11px] text-stone-400">최근 3개</span>
-              </div>
-
-              {strengthData.recentHistory.length === 0 ? (
-                <p className="text-xs text-stone-400 text-center py-6">기록된 세션이 없습니다.</p>
-              ) : (
-                <div className="space-y-3">
-                  {strengthData.recentHistory.map((bucket) => {
-                    const groups = Object.values(bucket.exerciseGroups);
-
-                    if (activeExercise && groups.length === 1) {
-                      const g = groups[0];
-                      const memoSets = g.sets.filter((s) => s.memo && s.memo.trim());
-                      const isDur = isDurationExercise(activeExercise);
-                      return (
-                        <button
-                          key={bucket.date}
-                          type="button"
-                          onClick={() => onOpenHistoryRecord(bucket.date, activeExercise.id)}
-                          className="w-full text-left bg-white rounded-xl border border-stone-200/90 p-3 space-y-2 active:bg-stone-50"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-stone-900 tabular-nums">
-                              {formatKoreanDate(bucket.date)}
-                            </span>
-                            <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums">
-                              <span>{g.sets.length}세트</span>
-                              {isDur ? (
-                                g.totalDuration > 0 && (
-                                  <>
-                                    <span className="text-stone-300">·</span>
-                                    <span className="font-semibold text-stone-700">
-                                      총 {formatDurationSeconds(g.totalDuration)}
-                                    </span>
-                                  </>
-                                )
-                              ) : (
-                                <>
-                                  <span className="text-stone-300">·</span>
-                                  <span>{formatNumber(g.volume)}kg</span>
-                                  {bucket.max1RM !== null && (
-                                    <>
-                                      <span className="text-stone-300">·</span>
-                                      <span className="font-semibold text-stone-700">
-                                        RM {formatNumber(bucket.max1RM, 1)}
-                                      </span>
-                                    </>
-                                  )}
-                                </>
-                              )}
-                              <ChevronRight className="w-3.5 h-3.5 text-stone-300 ml-0.5" />
-                            </div>
-                          </div>
-
-                          {memoSets.length > 0 && (
-                            <div className="space-y-1.5 pt-1 border-t border-stone-100">
-                              {memoSets.map((s) => (
-                                <div
-                                  key={s.id}
-                                  className="px-2.5 py-1.5 rounded-lg bg-amber-50/70 border border-amber-200/60 text-xs text-stone-700 leading-relaxed"
-                                >
-                                  <span className="font-semibold text-amber-800 mr-1.5 tabular-nums">
-                                    {s.setOrder}세트 · {formatSetMetricShort(s, activeExercise)}
-                                  </span>
-                                  <span>{s.memo}</span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </button>
-                      );
-                    }
-
-                    return (
-                      <div
-                        key={bucket.date}
-                        className="bg-white rounded-xl border border-stone-200/90 overflow-hidden"
-                      >
-                        <div className="px-3 py-2 bg-[#FAF9F6] border-b border-stone-100 flex items-center justify-between text-xs tabular-nums">
-                          <span className="font-bold text-stone-900">
-                            {formatKoreanDate(bucket.date)}
-                          </span>
-                          <span className="text-[11px] text-stone-500">
-                            {bucket.setCount}세트
-                            {bucket.volume > 0 ? ` · ${formatNumber(bucket.volume)}kg` : ''}
-                            {bucket.totalDuration > 0
-                              ? ` · ${formatDurationSeconds(bucket.totalDuration)}`
-                              : ''}
-                          </span>
-                        </div>
-
-                        <div className="divide-y divide-stone-100">
-                          {groups.map((g) => {
-                            const memoSets = g.sets.filter((s) => s.memo && s.memo.trim());
-                            const eqStyle = getEquipmentStyle(g.exercise.equipment, equipmentColors, isDark);
-                            return (
-                              <button
-                                key={g.exercise.id}
-                                type="button"
-                                onClick={() => onOpenHistoryRecord(bucket.date, g.exercise.id)}
-                                className="w-full text-left px-3 py-2.5 active:bg-stone-50 space-y-1.5"
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                                    <span className="text-xs font-bold text-stone-900 truncate">
-                                      {g.exercise.name}
-                                    </span>
-                                    <EquipmentBadge
-                                      equipment={g.exercise.equipment}
-                                      machineBrand={g.exercise.machineBrand}
-                                      colorStyle={eqStyle}
-                                      compact
-                                    />
-                                  </div>
-                                  <div className="flex items-center gap-1 text-[11px] text-stone-500 tabular-nums shrink-0">
-                                    <span>{g.sets.length}세트</span>
-                                    <ChevronRight className="w-3.5 h-3.5 text-stone-300" />
-                                  </div>
-                                </div>
-                                {memoSets.length > 0 && (
-                                  <div className="space-y-1">
-                                    {memoSets.map((s) => (
-                                      <div
-                                        key={s.id}
-                                        className="px-2.5 py-1.5 rounded-lg bg-amber-50/70 border border-amber-200/60 text-xs text-stone-700 leading-relaxed"
-                                      >
-                                        <span className="font-semibold text-amber-800 mr-1.5 tabular-nums">
-                                          {s.setOrder}세트 · {formatSetMetricShort(s, g.exercise)}
-                                        </span>
-                                        <span>{s.memo}</span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={onOpenMonthlyMemos}
-                className="w-full py-2.5 px-3 rounded-xl bg-white border border-stone-200 text-xs font-bold text-stone-700 flex items-center justify-center gap-1.5 active:bg-stone-100"
-              >
-                <span>더보기</span>
-                <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
-              </button>
-            </section>
           </div>
         </>
       ) : (
@@ -1137,7 +969,7 @@ export default function AnalysisView({
             )}
           </div>
 
-          <div className="px-4 py-3 space-y-4">
+          <div className="px-4 pt-3 pb-4 space-y-4">
             {cardioData.durationSeries.length > 0 && (
               <div className="p-3.5 rounded-2xl border border-stone-200/80 bg-white">
                 <div className="flex items-center justify-between mb-2">
@@ -1207,76 +1039,6 @@ export default function AnalysisView({
                 </div>
               )}
           </div>
-
-          <section className="border-t border-stone-100 px-4 py-4 space-y-3 bg-[#FAF9F6]/40">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-stone-800">일자별 상세 히스토리</h3>
-              <span className="text-[11px] text-stone-400">최근 3개</span>
-            </div>
-
-            {cardioData.recentHistory.length === 0 ? (
-              <p className="text-xs text-stone-400 text-center py-6">기록된 세션이 없습니다.</p>
-            ) : (
-              <div className="space-y-2.5">
-                {cardioData.recentHistory.map((bucket) => (
-                  <div
-                    key={bucket.date}
-                    className="bg-white rounded-xl border border-stone-200/90 overflow-hidden"
-                  >
-                    <div className="px-3 py-2 bg-[#FAF9F6] border-b border-stone-100 flex items-center justify-between text-xs tabular-nums">
-                      <span className="font-bold text-stone-900">
-                        {formatKoreanDate(bucket.date)}
-                      </span>
-                      <span className="text-[11px] text-stone-500">
-                        {bucket.logs.length}건
-                      </span>
-                    </div>
-                    <div className="divide-y divide-stone-100">
-                      {bucket.logs.map(({ log, exercise }) => {
-                        const metrics = formatCardioMetricsList(log);
-                        const effectiveZone = getEffectiveCardioZone(log, exercise);
-                        return (
-                          <button
-                            key={log.id}
-                            type="button"
-                            onClick={() => onOpenCardioHistoryRecord(bucket.date, exercise.id, log.id)}
-                            className="w-full text-left px-3 py-2.5 active:bg-stone-50 space-y-1.5"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                                <span className="text-xs font-bold text-stone-900 truncate">
-                                  {exercise.name}
-                                </span>
-                                <CardioZoneBadge zone={effectiveZone} isDark={isDark} compact />
-                              </div>
-                              <div className="flex items-center gap-1 text-[11px] text-stone-500 tabular-nums shrink-0">
-                                <span>{metrics.join(' · ') || '-'}</span>
-                                <ChevronRight className="w-3.5 h-3.5 text-stone-300" />
-                              </div>
-                            </div>
-                            {log.memo && log.memo.trim() && (
-                              <div className="px-2.5 py-1.5 rounded-lg bg-amber-50/70 border border-amber-200/60 text-xs text-stone-700 leading-relaxed">
-                                {log.memo}
-                              </div>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={onOpenMonthlyMemos}
-              className="w-full py-2.5 px-3 rounded-xl bg-white border border-stone-200 text-xs font-bold text-stone-700 flex items-center justify-center gap-1.5 active:bg-stone-100"
-            >
-              <span>더보기</span>
-              <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
-            </button>
-          </section>
         </div>
       )}
       </div>
