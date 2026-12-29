@@ -602,7 +602,7 @@ export default function HomeCalendarView({
         </button>
       </div>
 
-      {/* 오늘의 기록 카드 (좌우 스와이프 & 하단 점/타이틀 탭 전환: 트레이닝 ↔ 신체) */}
+      {/* 오늘의 기록 카드 (좌우 스와이프 & 하단 점 탭 전환: 트레이닝 ↔ 신체) */}
       <section className="px-4 mt-3.5">
         <div
           data-no-swipe-back="true"
@@ -614,30 +614,21 @@ export default function HomeCalendarView({
           style={{ touchAction: 'pan-y' }}
           className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden"
         >
-          <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setTodayCardPage((prev) => (prev === 0 ? 1 : 0))}
-              className="flex items-center gap-2 min-w-0 text-left active:opacity-70 transition-opacity"
-            >
-              <span className="text-sm font-bold text-stone-900 shrink-0">
-                {todayCardPage === 0 ? '오늘의 트레이닝 기록' : '오늘의 신체 기록'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                todayCardPage === 0 ? onSelectDate(todayKey) : onOpenTodayBodyLog?.()
-              }
-              aria-label={
-                todayCardPage === 0 ? '오늘의 트레이닝 상세 보기' : '오늘의 신체 기록 열기'
-              }
-              className="p-0.5 flex items-center justify-center text-stone-300 active:text-stone-700 shrink-0"
-            >
-              <ChevronRight className="w-4 h-4 shrink-0" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() =>
+              todayCardPage === 0 ? onSelectDate(todayKey) : onOpenTodayBodyLog?.()
+            }
+            aria-label={
+              todayCardPage === 0 ? '오늘의 트레이닝 상세 보기' : '오늘의 신체 기록 열기'
+            }
+            className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left active:bg-stone-50 transition-colors"
+          >
+            <span className="text-sm font-bold text-stone-900 truncate">
+              {todayCardPage === 0 ? '오늘의 트레이닝 기록' : '오늘의 신체 기록'}
+            </span>
+            <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
+          </button>
 
           <div
             style={{
