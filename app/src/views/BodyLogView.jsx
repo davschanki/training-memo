@@ -498,8 +498,150 @@ export default function BodyLogView({
     window.addEventListener('pointercancel', handleEnd);
   };
 
+  // 신체 탭(!onBack)에서 좌우 스와이프로 날짜 이동 (우→좌: 다음 날, 좌→우: 이전 날)
+  const canSwipeDates = !onBack;
+  const [dateSwipeX, setDateSwipeX] = useState(0);
+  const [isDateSwiping, setIsDateSwiping] = useState(false);
+  const dateSwipeStateRef = useRef(null);
+  const removeDateSwipeListenersRef = useRef(null);
+  const suppressDateSwipeClickRef = useRef(false);
+  const dateKeyRef = useRef(dateKey);
+  const handleSelectDateRef = useRef(handleSelectDate);
+  const isOrderEditOpenRef = useRef(isOrderEditOpen);
+  const showDatePickerRef = useRef(showDatePicker);
+
+  dateKeyRef.current = dateKey;
+  handleSelectDateRef.current = handleSelectDate;
+  isOrderEditOpenRef.current = isOrderEditOpen;
+  showDatePickerRef.current = showDatePicker;
+
+  useEffect(() => {
+    setDateSwipeX(0);
+    setIsDateSwiping(false);
+  }, [dateKey]);
+
+  useEffect(() => {
+    return () => {
+      if (removeDateSwipeListenersRef.current) {
+        removeDateSwipeListenersRef.current();
+        removeDateSwipeListenersRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleDateSwipePointerDown = (e) => {
+    if (!canSwipeDates) return;
+    if (isOrderEditOpenRef.current || showDatePickerRef.current) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    const target = e.target;
+    if (target instanceof HTMLElement) {
+      if (target.closest('textarea, select, .fixed.inset-0.z-50')) return;
+      if (target instanceof HTMLInputElement && document.activeElement === target) return;
+    }
+
+    if (removeDateSwipeListenersRef.current) {
+      removeDateSwipeListenersRef.current();
+      removeDateSwipeListenersRef.current = null;
+    }
+
+    dateSwipeStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: Date.now(),
+      locked: null,
+      lastDx: 0,
+    };
+
+    const handleMove = (ev) => {
+      const state = dateSwipeStateRef.current;
+      if (!state || ev.pointerId !== state.pointerId) return;
+
+      const dx = ev.clientX - state.startX;
+      const dy = ev.clientY - state.startY;
+
+      if (state.locked === null) {
+        if (Math.hypot(dx, dy) < 10) return;
+        if (Math.abs(dy) >= Math.abs(dx)) {
+          dateSwipeStateRef.current = null;
+          detach();
+          return;
+        }
+        state.locked = 'swipe';
+        suppressDateSwipeClickRef.current = true;
+        if (
+          typeof document !== 'undefined' &&
+          document.activeElement &&
+          typeof document.activeElement.blur === 'function'
+        ) {
+          document.activeElement.blur();
+        }
+        setIsDateSwiping(true);
+      }
+
+      if (state.locked === 'swipe') {
+        state.lastDx = dx;
+        setDateSwipeX(Math.max(-96, Math.min(96, dx * 0.45)));
+      }
+    };
+
+    const handleEnd = (ev) => {
+      const state = dateSwipeStateRef.current;
+      if (!state || (ev && ev.pointerId !== state.pointerId)) return;
+
+      dateSwipeStateRef.current = null;
+      detach();
+
+      if (state.locked === 'swipe') {
+        const dx = state.lastDx;
+        const elapsed = Math.max(1, Date.now() - state.startTime);
+        const velocity = dx / elapsed;
+
+        if (dx <= -52 || (dx <= -28 && velocity <= -0.35)) {
+          handleSelectDateRef.current?.(shiftDateKey(dateKeyRef.current, 1));
+        } else if (dx >= 52 || (dx >= 28 && velocity >= 0.35)) {
+          handleSelectDateRef.current?.(shiftDateKey(dateKeyRef.current, -1));
+        }
+
+        setIsDateSwiping(false);
+        setDateSwipeX(0);
+        setTimeout(() => {
+          suppressDateSwipeClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    const detach = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
+      if (removeDateSwipeListenersRef.current === detach) {
+        removeDateSwipeListenersRef.current = null;
+      }
+    };
+
+    removeDateSwipeListenersRef.current = detach;
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleEnd);
+    window.addEventListener('pointercancel', handleEnd);
+  };
+
+  const handleDateSwipeClickCapture = (e) => {
+    if (suppressDateSwipeClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressDateSwipeClickRef.current = false;
+    }
+  };
+
   return (
-    <div className="min-h-screen flex flex-col pb-28">
+    <div
+      onPointerDown={canSwipeDates ? handleDateSwipePointerDown : undefined}
+      onClickCapture={canSwipeDates ? handleDateSwipeClickCapture : undefined}
+      style={canSwipeDates ? { touchAction: 'pan-y' } : undefined}
+      className="min-h-screen flex flex-col pb-28"
+    >
       {/* 상단 날짜 네비게이션 바 */}
       <header className="sticky top-0 z-20 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-stone-200/80 px-3 py-2.5 flex items-center gap-1">
         {onBack && (
@@ -548,7 +690,21 @@ export default function BodyLogView({
         {onBack && <div className="w-8 shrink-0" aria-hidden="true" />}
       </header>
 
-      <main className="px-4 pt-4 space-y-3.5 flex-1">
+      <main className="px-4 pt-4 flex-1 overflow-x-clip">
+        <div
+          className="space-y-3.5"
+          style={
+            canSwipeDates
+              ? {
+                  transform: `translate3d(${dateSwipeX}px, 0, 0)`,
+                  opacity: 1 - Math.min(0.32, Math.abs(dateSwipeX) / 140),
+                  transition: isDateSwiping
+                    ? 'none'
+                    : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out',
+                }
+              : undefined
+          }
+        >
         {/* 상단 고정 메모 카드 */}
         <section className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
           <button
@@ -900,6 +1056,7 @@ export default function BodyLogView({
             className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-stone-200 text-base text-stone-800 placeholder:text-stone-400 leading-relaxed focus:outline-none focus:border-stone-900 resize-none"
           />
         </section>
+        </div>
       </main>
 
       {/* 월간 날짜 선택 팝업 */}
