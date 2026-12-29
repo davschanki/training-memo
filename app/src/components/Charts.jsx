@@ -98,11 +98,11 @@ export function MiniBarChart({
   }
 
   const barRx = barW >= 5 ? Math.min(5, barW / 2) : barW >= 2.5 ? 1 : 0;
-  const safeActiveIndex = activeIndex !== null && activeIndex < count ? activeIndex : count - 1;
-  const activeItem = data[safeActiveIndex];
+  const hasSelection = activeIndex !== null && activeIndex < count;
+  const activeItem = hasSelection ? data[activeIndex] : null;
   const useYearMonth = shouldUseYearMonthTicks(data);
   const tickIndices = getChartTickIndices(count, 5);
-  const yDecimals = activeItem?.decimals ?? 0;
+  const yDecimals = data[count - 1]?.decimals ?? 0;
 
   const handleSvgTap = (e) => {
     const svgEl = svgRef.current;
@@ -110,27 +110,17 @@ export function MiniBarChart({
     const rect = svgEl.getBoundingClientRect();
     if (!rect.width) return;
     const relX = ((e.clientX - rect.left) / rect.width) * svgW;
-    const rawIdx = Math.floor((relX - padL) / slotW);
-    setActiveIndex(clampNumber(rawIdx, 0, count - 1));
+    const rawIdx = clampNumber(Math.floor((relX - padL) / slotW), 0, count - 1);
+    setActiveIndex((prev) => (prev === rawIdx ? null : rawIdx));
   };
 
-  const selectedCenterX = padL + slotW * safeActiveIndex + slotW / 2;
-  const selectedRatio = Math.max(0, activeItem.value / maxVal);
-  const selectedH = activeItem.value > 0 ? Math.max(3, chartH * selectedRatio) : 0;
+  const selectedCenterX = hasSelection ? padL + slotW * activeIndex + slotW / 2 : 0;
+  const selectedRatio = activeItem ? Math.max(0, activeItem.value / maxVal) : 0;
+  const selectedH = activeItem && activeItem.value > 0 ? Math.max(3, chartH * selectedRatio) : 0;
   const selectedY = padT + chartH - selectedH;
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between px-1 text-[11px] tabular-nums">
-        <span className="text-stone-500">
-          선택 날짜: <strong className="text-stone-800">{formatKoreanDate(activeItem.date)}</strong>
-        </span>
-        <span className="font-bold" style={{ color }}>
-          {formatNumber(activeItem.value, activeItem.decimals ?? 0)}
-          {unit}
-        </span>
-      </div>
-
+    <div className="space-y-1">
       <svg
         ref={svgRef}
         viewBox={`0 0 ${svgW} ${svgH}`}
@@ -168,7 +158,7 @@ export function MiniBarChart({
           {formatNumber(midVal, yDecimals)}
         </text>
 
-        {isDense && (
+        {isDense && hasSelection && (
           <line
             x1={selectedCenterX}
             y1={padT}
@@ -187,7 +177,16 @@ export function MiniBarChart({
           const cx = padL + slotW * idx + slotW / 2;
           const x = cx - barW / 2;
           const y = padT + chartH - h;
-          const isSelected = safeActiveIndex === idx;
+          const isSelected = hasSelection && activeIndex === idx;
+          const fillOpacity = hasSelection
+            ? isSelected
+              ? 1
+              : count > 20
+              ? 0.42
+              : 0.35
+            : count > 20
+            ? 0.78
+            : 0.85;
 
           return (
             <g key={item.date}>
@@ -198,7 +197,7 @@ export function MiniBarChart({
                 height={h}
                 rx={barRx}
                 fill={color}
-                fillOpacity={isSelected ? 1 : count > 20 ? 0.52 : 0.42}
+                fillOpacity={fillOpacity}
                 className="transition-all duration-150"
               />
               {!isDense && item.value > 0 && (
@@ -217,7 +216,7 @@ export function MiniBarChart({
           );
         })}
 
-        {isDense && activeItem.value > 0 && (
+        {isDense && activeItem && activeItem.value > 0 && (
           <text
             x={clampNumber(selectedCenterX, padL + 18, svgW - padR - 18)}
             y={Math.max(12, selectedY - 5)}
@@ -233,7 +232,7 @@ export function MiniBarChart({
         {tickIndices.map((idx) => {
           const item = data[idx];
           const cx = padL + slotW * idx + slotW / 2;
-          const isSelected = safeActiveIndex === idx;
+          const isSelected = hasSelection && activeIndex === idx;
           let anchor = 'middle';
           let tx = cx;
           if (isDense) {
@@ -260,6 +259,12 @@ export function MiniBarChart({
           );
         })}
       </svg>
+
+      {activeItem && (
+        <div className="text-center text-[11px] font-semibold text-stone-500 tabular-nums">
+          {formatKoreanDate(activeItem.date)}
+        </div>
+      )}
     </div>
   );
 }
@@ -327,12 +332,11 @@ export function MiniLineChart({
       ? `M ${points[0].x} ${baselineY} ${points.map((p) => `L ${p.x} ${p.y}`).join(' ')} L ${points[points.length - 1].x} ${baselineY} Z`
       : '';
 
-  const safeActiveIndex =
-    activeIndex !== null && activeIndex < points.length ? activeIndex : points.length - 1;
-  const activeItem = points[safeActiveIndex];
+  const hasSelection = activeIndex !== null && activeIndex < points.length;
+  const activeItem = hasSelection ? points[activeIndex] : null;
   const useYearMonth = shouldUseYearMonthTicks(data);
   const tickIndices = getChartTickIndices(count, 5);
-  const yDecimals = activeItem?.decimals ?? 1;
+  const yDecimals = points[points.length - 1]?.decimals ?? 1;
 
   const handleSvgTap = (e) => {
     const svgEl = svgRef.current;
@@ -350,21 +354,11 @@ export function MiniLineChart({
         nearestIdx = i;
       }
     }
-    setActiveIndex(nearestIdx);
+    setActiveIndex((prev) => (prev === nearestIdx ? null : nearestIdx));
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between px-1 text-[11px] tabular-nums">
-        <span className="text-stone-500">
-          선택 날짜: <strong className="text-stone-800">{formatKoreanDate(activeItem.date)}</strong>
-        </span>
-        <span className="font-bold" style={{ color }}>
-          {formatNumber(activeItem.value, activeItem.decimals ?? 1)}
-          {unit}
-        </span>
-      </div>
-
+    <div className="space-y-1">
       <svg
         ref={svgRef}
         viewBox={`0 0 ${svgW} ${svgH}`}
@@ -407,7 +401,7 @@ export function MiniLineChart({
 
         {isDense && areaPath && <path d={areaPath} fill={`url(#${gradientId})`} />}
 
-        {isDense && (
+        {isDense && activeItem && (
           <line
             x1={activeItem.x}
             y1={padT}
@@ -432,7 +426,7 @@ export function MiniLineChart({
         )}
 
         {points.map((p) => {
-          const isSelected = safeActiveIndex === p.idx;
+          const isSelected = hasSelection && activeIndex === p.idx;
           const showDot = isSelected || !isDense || count <= 16;
           const dotRadius = isSelected ? (isDense ? 4.5 : 5) : isDense ? 2.2 : 3.5;
 
@@ -464,7 +458,7 @@ export function MiniLineChart({
           );
         })}
 
-        {isDense && (
+        {isDense && activeItem && (
           <text
             x={clampNumber(activeItem.x, padL + 18, svgW - padR - 18)}
             y={Math.max(12, activeItem.y - 10)}
@@ -479,7 +473,7 @@ export function MiniLineChart({
 
         {tickIndices.map((idx) => {
           const p = points[idx];
-          const isSelected = safeActiveIndex === idx;
+          const isSelected = hasSelection && activeIndex === idx;
           let anchor = 'middle';
           let tx = p.x;
           if (isDense) {
@@ -506,6 +500,12 @@ export function MiniLineChart({
           );
         })}
       </svg>
+
+      {activeItem && (
+        <div className="text-center text-[11px] font-semibold text-stone-500 tabular-nums">
+          {formatKoreanDate(activeItem.date)}
+        </div>
+      )}
     </div>
   );
 }
@@ -592,8 +592,8 @@ export function MiniSignedBarChart({
     zeroY = padT + chartH / 2;
   }
 
-  const safeActiveIndex = activeIndex !== null && activeIndex < count ? activeIndex : count - 1;
-  const activeItem = data[safeActiveIndex];
+  const hasSelection = activeIndex !== null && activeIndex < count;
+  const activeItem = hasSelection ? data[activeIndex] : null;
   const useYearMonth = shouldUseYearMonthTicks(data);
   const tickIndices = getChartTickIndices(count, 5);
 
@@ -603,28 +603,33 @@ export function MiniSignedBarChart({
     const rect = svgEl.getBoundingClientRect();
     if (!rect.width) return;
     const relX = ((e.clientX - rect.left) / rect.width) * svgW;
-    const rawIdx = Math.floor((relX - padL) / slotW);
-    setActiveIndex(clampNumber(rawIdx, 0, count - 1));
+    const rawIdx = clampNumber(Math.floor((relX - padL) / slotW), 0, count - 1);
+    setActiveIndex((prev) => (prev === rawIdx ? null : rawIdx));
   };
 
-  const activeColor =
-    activeItem.value > 0 ? posFill : activeItem.value < 0 ? negFill : mutedTextFill;
-  const activeTag =
-    activeItem.value > 0 ? positiveLabel : activeItem.value < 0 ? negativeLabel : '균형';
-  const selectedCenterX = padL + slotW * safeActiveIndex + slotW / 2;
+  const activeColor = !activeItem
+    ? mutedTextFill
+    : activeItem.value > 0
+    ? posFill
+    : activeItem.value < 0
+    ? negFill
+    : mutedTextFill;
+  const selectedCenterX = hasSelection ? padL + slotW * activeIndex + slotW / 2 : 0;
+
+  let selectedBarY = zeroY;
+  let selectedBarH = 0;
+  if (activeItem) {
+    if (activeItem.value > 0) {
+      selectedBarH = Math.max(3, (activeItem.value / Math.max(1, maxPos)) * posSpanH);
+      selectedBarY = zeroY - selectedBarH;
+    } else if (activeItem.value < 0) {
+      selectedBarH = Math.max(3, (-activeItem.value / Math.max(1, maxNeg)) * negSpanH);
+      selectedBarY = zeroY;
+    }
+  }
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between px-1 text-[11px] tabular-nums gap-2">
-        <span className="text-stone-500 truncate">
-          선택 날짜: <strong className="text-stone-800">{formatKoreanDate(activeItem.date)}</strong>
-        </span>
-        <span className="font-bold shrink-0" style={{ color: activeColor }}>
-          {formatNumber(Math.abs(activeItem.value), activeItem.decimals ?? 0)}
-          {unit} {activeTag}
-        </span>
-      </div>
-
+    <div className="space-y-1">
       <svg
         ref={svgRef}
         viewBox={`0 0 ${svgW} ${svgH}`}
@@ -682,7 +687,7 @@ export function MiniSignedBarChart({
           strokeWidth="1"
         />
 
-        {isDense && (
+        {isDense && hasSelection && (
           <line
             x1={selectedCenterX}
             y1={padT}
@@ -698,7 +703,7 @@ export function MiniSignedBarChart({
         {data.map((item, idx) => {
           const cx = padL + slotW * idx + slotW / 2;
           const x = cx - barW / 2;
-          const isSelected = safeActiveIndex === idx;
+          const isSelected = hasSelection && activeIndex === idx;
           const isPos = item.value > 0;
           const isNeg = item.value < 0;
           const h = isPos
@@ -708,6 +713,15 @@ export function MiniSignedBarChart({
             : 2;
           const y = isPos ? zeroY - h : isNeg ? zeroY : zeroY - 1;
           const fill = isPos ? posFill : isNeg ? negFill : yTickFill;
+          const fillOpacity = hasSelection
+            ? isSelected
+              ? 1
+              : count > 20
+              ? 0.42
+              : 0.35
+            : count > 20
+            ? 0.78
+            : 0.85;
 
           return (
             <g key={item.date}>
@@ -718,7 +732,7 @@ export function MiniSignedBarChart({
                 height={h}
                 rx={barRx}
                 fill={fill}
-                fillOpacity={isSelected ? 1 : count > 20 ? 0.52 : 0.45}
+                fillOpacity={fillOpacity}
                 className="transition-all duration-150"
               />
               {!isDense && item.value !== 0 && (
@@ -737,10 +751,27 @@ export function MiniSignedBarChart({
           );
         })}
 
+        {isDense && activeItem && activeItem.value !== 0 && (
+          <text
+            x={clampNumber(selectedCenterX, padL + 18, svgW - padR - 18)}
+            y={
+              activeItem.value > 0
+                ? Math.max(12, selectedBarY - 4)
+                : Math.min(padT + chartH + 10, selectedBarY + selectedBarH + 10)
+            }
+            textAnchor="middle"
+            fontSize="9"
+            fontWeight="700"
+            fill={selectedTextFill}
+          >
+            {formatNumber(Math.abs(activeItem.value), activeItem.decimals ?? 0)}
+          </text>
+        )}
+
         {tickIndices.map((idx) => {
           const item = data[idx];
           const cx = padL + slotW * idx + slotW / 2;
-          const isSelected = safeActiveIndex === idx;
+          const isSelected = hasSelection && activeIndex === idx;
           let anchor = 'middle';
           let tx = cx;
           if (isDense) {
@@ -767,6 +798,12 @@ export function MiniSignedBarChart({
           );
         })}
       </svg>
+
+      {activeItem && (
+        <div className="text-center text-[11px] font-semibold text-stone-500 tabular-nums">
+          {formatKoreanDate(activeItem.date)}
+        </div>
+      )}
     </div>
   );
 }
@@ -835,11 +872,11 @@ export function MiniDualBarChart({
   }
   const barRx = singleBarW >= 4 ? 2.5 : singleBarW >= 2 ? 1 : 0;
 
-  const safeActiveIndex = activeIndex !== null && activeIndex < count ? activeIndex : count - 1;
-  const activeItem = data[safeActiveIndex];
+  const hasSelection = activeIndex !== null && activeIndex < count;
+  const activeItem = hasSelection ? data[activeIndex] : null;
   const useYearMonth = shouldUseYearMonthTicks(data);
   const tickIndices = getChartTickIndices(count, 5);
-  const selectedCenterX = padL + slotW * safeActiveIndex + slotW / 2;
+  const selectedCenterX = hasSelection ? padL + slotW * activeIndex + slotW / 2 : 0;
 
   const handleSvgTap = (e) => {
     const svgEl = svgRef.current;
@@ -847,30 +884,12 @@ export function MiniDualBarChart({
     const rect = svgEl.getBoundingClientRect();
     if (!rect.width) return;
     const relX = ((e.clientX - rect.left) / rect.width) * svgW;
-    const rawIdx = Math.floor((relX - padL) / slotW);
-    setActiveIndex(clampNumber(rawIdx, 0, count - 1));
+    const rawIdx = clampNumber(Math.floor((relX - padL) / slotW), 0, count - 1);
+    setActiveIndex((prev) => (prev === rawIdx ? null : rawIdx));
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between px-1 text-[11px] tabular-nums gap-2 flex-wrap">
-        <span className="text-stone-500">
-          선택: <strong className="text-stone-800">{formatKoreanDate(activeItem.date)}</strong>
-        </span>
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex items-center gap-1 font-bold" style={{ color: pColor }}>
-            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: pColor }} />
-            {primaryLabel}{' '}
-            {activeItem.primary !== null ? `${formatNumber(activeItem.primary)}${unit}` : '-'}
-          </span>
-          <span className="inline-flex items-center gap-1 font-bold" style={{ color: sColor }}>
-            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: sColor }} />
-            {secondaryLabel}{' '}
-            {activeItem.secondary !== null ? `${formatNumber(activeItem.secondary)}${unit}` : '-'}
-          </span>
-        </div>
-      </div>
-
+    <div className="space-y-1">
       <svg
         ref={svgRef}
         viewBox={`0 0 ${svgW} ${svgH}`}
@@ -908,7 +927,7 @@ export function MiniDualBarChart({
           {formatNumber(midVal)}
         </text>
 
-        {isDense && (
+        {isDense && hasSelection && (
           <line
             x1={selectedCenterX}
             y1={padT}
@@ -930,8 +949,16 @@ export function MiniDualBarChart({
           const sVal = Number(item.secondary) || 0;
           const h1 = pVal > 0 ? Math.max(3, (pVal / maxVal) * chartH) : 0;
           const h2 = sVal > 0 ? Math.max(3, (sVal / maxVal) * chartH) : 0;
-          const isSelected = safeActiveIndex === idx;
-          const opacity = isSelected ? 1 : count > 20 ? 0.5 : 0.42;
+          const isSelected = hasSelection && activeIndex === idx;
+          const opacity = hasSelection
+            ? isSelected
+              ? 1
+              : count > 20
+              ? 0.42
+              : 0.35
+            : count > 20
+            ? 0.78
+            : 0.85;
 
           return (
             <g key={item.date}>
@@ -966,7 +993,7 @@ export function MiniDualBarChart({
         {tickIndices.map((idx) => {
           const item = data[idx];
           const cx = padL + slotW * idx + slotW / 2;
-          const isSelected = safeActiveIndex === idx;
+          const isSelected = hasSelection && activeIndex === idx;
           let anchor = 'middle';
           let tx = cx;
           if (isDense) {
@@ -993,6 +1020,12 @@ export function MiniDualBarChart({
           );
         })}
       </svg>
+
+      {activeItem && (
+        <div className="text-center text-[11px] font-semibold text-stone-500 tabular-nums">
+          {formatKoreanDate(activeItem.date)}
+        </div>
+      )}
     </div>
   );
 }

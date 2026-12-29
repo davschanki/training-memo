@@ -2119,6 +2119,7 @@ export default function App() {
               ) : (
                 <BodyAnalysisView
                   todayKey={todayKey}
+                  weekStartDay={weekStartDay}
                   period={bodyAnalysisPeriod}
                   onChangePeriod={setBodyAnalysisPeriod}
                   bodyLogs={bodyLogs}
@@ -2129,8 +2130,6 @@ export default function App() {
                     setAnalysisMode('training');
                     window.scrollTo({ top: 0 });
                   }}
-                  onOpenBodyHistoryRecord={handleOpenBodyHistoryRecord}
-                  onOpenBodyMonthlyMemos={handleOpenBodyMonthlyMemos}
                 />
               )
             ) : analysisWorkoutView && activeAnalysisExercise ? (
