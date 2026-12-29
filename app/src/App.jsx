@@ -78,7 +78,7 @@ import SettingsView from './views/SettingsView';
 // ============================================================================
 
 export default function App() {
-  const todayKey = useMemo(() => getDateKey(new Date()), []);
+  const [todayKey, setTodayKey] = useState(() => getDateKey(new Date()));
 
   const [bodyParts, setBodyParts] = useState(() =>
     loadFromStorage(STORAGE_KEYS.bodyParts, INITIAL_BODY_PARTS)
@@ -251,6 +251,27 @@ export default function App() {
   useEffect(() => saveToStorage(STORAGE_KEYS.bodySettings, bodySettings), [bodySettings]);
   useEffect(() => saveToStorage(STORAGE_KEYS.theme, theme), [theme]);
   useEffect(() => saveToStorage(STORAGE_KEYS.weekStartDay, weekStartDay), [weekStartDay]);
+
+  useEffect(() => {
+    const syncToday = () => {
+      const nextToday = getDateKey(new Date());
+      setTodayKey((prevToday) => {
+        if (prevToday === nextToday) return prevToday;
+        setBodyTabDate((prevDate) => (prevDate === prevToday ? nextToday : prevDate));
+        setHomeBodyDate((prevDate) => (prevDate === prevToday ? nextToday : prevDate));
+        return nextToday;
+      });
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') syncToday();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', syncToday);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', syncToday);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {

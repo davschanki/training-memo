@@ -71,6 +71,61 @@ function buildFormFromLog(log) {
   };
 }
 
+function getLatestPreviousBodyValues(bodyLogs, dateKey) {
+  const prevEntries = Object.entries(bodyLogs || {})
+    .filter(([d, log]) => d < dateKey && isBodyLogRecorded(log))
+    .sort((a, b) => b[0].localeCompare(a[0]));
+
+  if (prevEntries.length === 0) {
+    return {
+      latestDate: null,
+      weight: '',
+      waist: '',
+      hrv: '',
+      intakeKcal: '',
+      proteinG: '',
+      activeKcal: '',
+    };
+  }
+
+  const findLatestField = (field) => {
+    for (const [, log] of prevEntries) {
+      const val = log?.[field];
+      if (val !== null && val !== undefined && val !== '' && Number.isFinite(Number(val))) {
+        return String(val);
+      }
+    }
+    return '';
+  };
+
+  return {
+    latestDate: prevEntries[0][0],
+    weight: findLatestField('weight'),
+    waist: findLatestField('waist'),
+    hrv: findLatestField('hrv'),
+    intakeKcal: findLatestField('intakeKcal'),
+    proteinG: findLatestField('proteinG'),
+    activeKcal: findLatestField('activeKcal'),
+  };
+}
+
+function buildInitialFormForDate(bodyLogs, dateKey) {
+  const existing = bodyLogs?.[dateKey] || null;
+  if (existing && isBodyLogRecorded(existing)) {
+    return buildFormFromLog(existing);
+  }
+  const latestPrev = getLatestPreviousBodyValues(bodyLogs, dateKey);
+  return {
+    weight: latestPrev.weight,
+    waist: latestPrev.waist,
+    hrv: latestPrev.hrv,
+    intakeKcal: latestPrev.intakeKcal,
+    proteinG: latestPrev.proteinG,
+    activeKcal: latestPrev.activeKcal,
+    memo: '',
+  };
+}
+
 export default function BodyLogView({
   dateKey,
   todayKey,
@@ -95,8 +150,9 @@ export default function BodyLogView({
     [bodySettings?.fieldOrder]
   );
   const existingLog = bodyLogs[dateKey] || null;
+  const hasSavedLogForDate = isBodyLogRecorded(existingLog);
 
-  const [form, setForm] = useState(() => buildFormFromLog(existingLog));
+  const [form, setForm] = useState(() => buildInitialFormForDate(bodyLogs, dateKey));
   const [isPinnedOpen, setIsPinnedOpen] = useState(false);
   const [isEnergyBalanceOpen, setIsEnergyBalanceOpen] = useState(false);
   const [isOrderEditOpen, setIsOrderEditOpen] = useState(false);
@@ -118,6 +174,8 @@ export default function BodyLogView({
   bodyLogsRef.current = bodyLogs;
   const bodySettingsRef = useRef(bodySettings);
   bodySettingsRef.current = bodySettings;
+  const hasUserEditedRef = useRef(false);
+  const lastOwnSavedRef = useRef(null);
   const fieldItemRefs = useRef({});
   const fieldDragRef = useRef(null);
   const removeFieldDragListenersRef = useRef(null);
@@ -131,54 +189,37 @@ export default function BodyLogView({
     };
   }, []);
 
-  // 날짜 변경 시 해당 날짜의 저장 데이터로 폼 초기화
+  // 날짜 변경 시 해당 날짜 저장값 또는 직전 기록값으로 폼 초기화
   useEffect(() => {
-    setForm(buildFormFromLog(bodyLogsRef.current[dateKey] || null));
+    hasUserEditedRef.current = false;
+    lastOwnSavedRef.current = null;
+    const nextForm = buildInitialFormForDate(bodyLogsRef.current, dateKey);
+    formRef.current = nextForm;
+    setForm(nextForm);
   }, [dateKey]);
+
+  // 외부 백업 복원·GitHub 동기화·초기화 등으로 bodyLogs가 변경된 경우 폼 동기화
+  useEffect(() => {
+    const own = lastOwnSavedRef.current;
+    if (own && own.dateKey === dateKey && own.payload === existingLog) {
+      return;
+    }
+    hasUserEditedRef.current = false;
+    const nextForm = buildInitialFormForDate(bodyLogs, dateKey);
+    formRef.current = nextForm;
+    setForm(nextForm);
+  }, [existingLog, bodyLogs, dateKey]);
 
   // 외부 복원/초기화로 고정 메모가 바뀐 경우 동기화
   useEffect(() => {
     setDraftPinnedMemo(bodyPinnedMemo || '');
   }, [bodyPinnedMemo]);
 
-  // 직전 기록 탐색 (placeholder 힌트용)
-  const previousHints = useMemo(() => {
-    const prevEntries = Object.entries(bodyLogs)
-      .filter(([d, log]) => d < dateKey && isBodyLogRecorded(log))
-      .sort((a, b) => b[0].localeCompare(a[0]));
-
-    if (prevEntries.length === 0) {
-      return {
-        latestDate: null,
-        weight: '',
-        waist: '',
-        hrv: '',
-        intakeKcal: '',
-        proteinG: '',
-        activeKcal: '',
-      };
-    }
-
-    const findLatestField = (field) => {
-      for (const [, log] of prevEntries) {
-        const val = log?.[field];
-        if (val !== null && val !== undefined && val !== '' && Number.isFinite(Number(val))) {
-          return String(val);
-        }
-      }
-      return '';
-    };
-
-    return {
-      latestDate: prevEntries[0][0],
-      weight: findLatestField('weight'),
-      waist: findLatestField('waist'),
-      hrv: findLatestField('hrv'),
-      intakeKcal: findLatestField('intakeKcal'),
-      proteinG: findLatestField('proteinG'),
-      activeKcal: findLatestField('activeKcal'),
-    };
-  }, [bodyLogs, dateKey]);
+  // 직전 기록 탐색 (새 날짜 기본 고정값 및 안내 표시용)
+  const previousHints = useMemo(
+    () => getLatestPreviousBodyValues(bodyLogs, dateKey),
+    [bodyLogs, dateKey]
+  );
 
   const buildPayloadFromForm = useCallback(
     (targetDateKey, currentForm, currentExisting) => {
@@ -218,14 +259,20 @@ export default function BodyLogView({
   const persistForm = useCallback(
     (nextForm) => {
       const payload = buildPayloadFromForm(dateKey, nextForm, existingLogRef.current);
+      lastOwnSavedRef.current = { dateKey, payload };
+      existingLogRef.current = payload;
       onSaveBodyLog?.(dateKey, payload);
     },
     [buildPayloadFromForm, dateKey, onSaveBodyLog]
   );
 
   const saveCurrentDraft = useCallback(() => {
-    const payload = buildPayloadFromForm(dateKey, formRef.current, existingLogRef.current);
-    onSaveBodyLog?.(dateKey, payload);
+    if (hasUserEditedRef.current || isBodyLogRecorded(existingLogRef.current)) {
+      const payload = buildPayloadFromForm(dateKey, formRef.current, existingLogRef.current);
+      lastOwnSavedRef.current = { dateKey, payload };
+      existingLogRef.current = payload;
+      onSaveBodyLog?.(dateKey, payload);
+    }
     onSaveBodyPinnedMemo?.(pinnedMemoRef.current);
   }, [buildPayloadFromForm, dateKey, onSaveBodyLog, onSaveBodyPinnedMemo]);
 
@@ -254,11 +301,11 @@ export default function BodyLogView({
     if (mode === 'decimal') cleaned = sanitizeDecimalInput(rawValue);
     else if (mode === 'numeric') cleaned = sanitizeIntegerInput(rawValue);
 
-    setForm((prev) => {
-      const next = { ...prev, [field]: cleaned };
-      persistForm(next);
-      return next;
-    });
+    const next = { ...formRef.current, [field]: cleaned };
+    formRef.current = next;
+    hasUserEditedRef.current = true;
+    setForm(next);
+    persistForm(next);
   };
 
   const handleSelectDate = (nextDateKey) => {
@@ -551,8 +598,10 @@ export default function BodyLogView({
               <span className="text-[11px] text-stone-400 tabular-nums">
                 {isOrderEditOpen
                   ? '드래그로 순서 변경'
+                  : hasSavedLogForDate
+                  ? '자동 저장'
                   : previousHints.latestDate
-                  ? `직전 기록 ${formatShortDate(previousHints.latestDate)} 힌트`
+                  ? `${formatShortDate(previousHints.latestDate)} 기준 · 수정 시 저장`
                   : '자동 저장'}
               </span>
               <button
