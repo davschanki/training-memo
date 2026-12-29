@@ -158,6 +158,8 @@ export default function App() {
   // 내비게이션 상태 (홈 / 루틴 / 신체 / 운동분석 / 설정)
   const [activeTab, setActiveTab] = useState('home');
   const [homeScreen, setHomeScreen] = useState('calendar');
+  const [dateDetailTab, setDateDetailTab] = useState('workout'); // 'workout' | 'body'
+  const [homeBodyReturnScreen, setHomeBodyReturnScreen] = useState('calendar'); // 'calendar' | 'dateDetail'
   const [pickerMode, setPickerMode] = useState('strength');
   const [routineScreen, setRoutineScreen] = useState('main'); // 'main' | 'saved'
   const [settingsScreen, setSettingsScreen] = useState('main');
@@ -611,6 +613,20 @@ export default function App() {
       return { ...prev, [dateKey]: logOrNull };
     });
   }, []);
+
+  const handleDeleteBodyLog = (dateKey) => {
+    const target = bodyLogs[dateKey];
+    if (!target || !isBodyLogRecorded(target)) return;
+    setBodyLogs((prev) => {
+      if (!Object.prototype.hasOwnProperty.call(prev, dateKey)) return prev;
+      const next = { ...prev };
+      delete next[dateKey];
+      return next;
+    });
+    showToast('신체 기록을 삭제했습니다.', () => {
+      setBodyLogs((prev) => ({ ...prev, [dateKey]: target }));
+    });
+  };
 
   const handleSaveBodyPinnedMemo = useCallback((memoText) => {
     setBodyPinnedMemo(memoText);
@@ -1561,7 +1577,12 @@ export default function App() {
       }
       if (homeScreen === 'bodyLog') {
         return () => {
-          setHomeScreen('calendar');
+          if (homeBodyReturnScreen === 'dateDetail') {
+            setSelectedDate(homeBodyDate);
+            setHomeScreen('dateDetail');
+          } else {
+            setHomeScreen('calendar');
+          }
           window.scrollTo({ top: 0 });
         };
       }
@@ -2246,27 +2267,32 @@ export default function App() {
                   bodySettings={bodySettings}
                   onSelectDate={(dateKey) => {
                     setSelectedDate(dateKey);
+                    setDateDetailTab('workout');
                     setHomeScreen('dateDetail');
                     window.scrollTo({ top: 0 });
                   }}
                   onAddToday={() => {
                     setSelectedDate(todayKey);
+                    setDateDetailTab('workout');
                     setHomeScreen('exercisePicker');
                     window.scrollTo({ top: 0 });
                   }}
                   onOpenTodayBodyLog={() => {
                     setHomeBodyDate(todayKey);
+                    setHomeBodyReturnScreen('calendar');
                     setHomeScreen('bodyLog');
                     window.scrollTo({ top: 0 });
                   }}
                   onOpenExerciseFromToday={(dateKey, exerciseId) => {
                     setSelectedDate(dateKey);
+                    setDateDetailTab('workout');
                     setActiveExerciseId(exerciseId);
                     setHomeScreen('workoutLog');
                     window.scrollTo({ top: 0 });
                   }}
                   onOpenCardioFromToday={(dateKey, cardioExId, logId) => {
                     setSelectedDate(dateKey);
+                    setDateDetailTab('workout');
                     setActiveCardioId(cardioExId);
                     setActiveCardioLogId(logId);
                     setHomeScreen('cardioLog');
@@ -2278,6 +2304,8 @@ export default function App() {
               {homeScreen === 'dateDetail' && (
                 <DateDetailView
                   dateKey={selectedDate}
+                  activeTab={dateDetailTab}
+                  onChangeTab={setDateDetailTab}
                   exercises={exercises}
                   cardioExercises={cardioExercises}
                   bodyPartColors={bodyPartColors}
@@ -2286,6 +2314,8 @@ export default function App() {
                   isDark={isDark}
                   workoutSets={workoutSets}
                   cardioLogs={cardioLogs}
+                  bodyLogs={bodyLogs}
+                  bodySettings={bodySettings}
                   onBack={() => {
                     setHomeScreen('calendar');
                     window.scrollTo({ top: 0 });
@@ -2305,9 +2335,16 @@ export default function App() {
                     setHomeScreen('cardioLog');
                     window.scrollTo({ top: 0 });
                   }}
+                  onOpenBodyLog={(targetDateKey) => {
+                    setHomeBodyDate(targetDateKey);
+                    setHomeBodyReturnScreen('dateDetail');
+                    setHomeScreen('bodyLog');
+                    window.scrollTo({ top: 0 });
+                  }}
                   onDeleteExerciseForDate={handleDeleteExerciseForDate}
                   onDeleteCardioLog={handleDeleteCardioLog}
                   onDeleteAllForDate={handleDeleteAllForDate}
+                  onDeleteBodyLog={handleDeleteBodyLog}
                 />
               )}
 
@@ -2442,9 +2479,16 @@ export default function App() {
                   onSaveBodyPinnedMemo={handleSaveBodyPinnedMemo}
                   onUpdateBodySettings={handleUpdateBodySettings}
                   onOpenBodySettings={handleOpenBodySettings}
-                  backLabel="홈으로 돌아가기"
+                  backLabel={
+                    homeBodyReturnScreen === 'dateDetail' ? '뒤로 가기' : '홈으로 돌아가기'
+                  }
                   onBack={() => {
-                    setHomeScreen('calendar');
+                    if (homeBodyReturnScreen === 'dateDetail') {
+                      setSelectedDate(homeBodyDate);
+                      setHomeScreen('dateDetail');
+                    } else {
+                      setHomeScreen('calendar');
+                    }
                     window.scrollTo({ top: 0 });
                   }}
                   backActionRef={customBackActionRef}

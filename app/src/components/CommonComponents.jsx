@@ -114,7 +114,7 @@ export function HorizontalSwipeRow({ children, className = '', innerClassName = 
   );
 }
 
-function SwipeSegmentedToggle({
+export function SwipeSegmentedToggle({
   options,
   value,
   onChange,

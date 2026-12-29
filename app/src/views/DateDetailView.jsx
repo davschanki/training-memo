@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { ChevronRight, Plus, Trash2, MessageSquare, ArrowLeft } from 'lucide-react';
+import { ChevronRight, Plus, Pencil, Trash2, MessageSquare, ArrowLeft } from 'lucide-react';
+import { DEFAULT_BODY_SETTINGS } from '../constants/tokens';
 import {
   formatKoreanDateWithDay,
   formatDuration,
@@ -11,8 +12,16 @@ import {
   getBodyPartHexColor,
   getEquipmentStyle,
   getEffectiveCardioZone,
+  isBodyLogRecorded,
+  computeBodyMetrics,
+  normalizeBodyFieldOrder,
 } from '../utils/workoutUtils';
-import { EquipmentBadge, CardioZoneBadge, ConfirmModal } from '../components/CommonComponents';
+import {
+  EquipmentBadge,
+  CardioZoneBadge,
+  ConfirmModal,
+  SwipeSegmentedToggle,
+} from '../components/CommonComponents';
 
 const SWIPE_DELETE_ACTION_WIDTH = 76;
 
@@ -212,8 +221,27 @@ function SwipeToDeleteCard({
 // 2. 날짜별 상세 기록 화면 (DateDetailView)
 // ============================================================================
 
+const BODY_DETAIL_FIELDS = {
+  weight: { label: '체중', unit: 'kg', allowDecimal: true },
+  waist: { label: '허리둘레', unit: 'cm', allowDecimal: true },
+  hrv: { label: 'HRV', unit: 'ms', allowDecimal: false },
+  activeKcal: { label: '활동 칼로리', unit: 'kcal', allowDecimal: false },
+  intakeKcal: { label: '섭취 칼로리', unit: 'kcal', allowDecimal: false },
+  proteinG: { label: '단백질', unit: 'g', allowDecimal: false },
+};
+
+function formatBodyDetailMetric(val, unit, allowDecimal = false) {
+  if (val === null || val === undefined || val === '') return '-';
+  const num = Number(val);
+  if (!Number.isFinite(num)) return '-';
+  const decimals = allowDecimal && num % 1 !== 0 ? 1 : 0;
+  return `${formatNumber(num, decimals)}${unit}`;
+}
+
 export default function DateDetailView({
   dateKey,
+  activeTab = 'workout',
+  onChangeTab,
   exercises,
   cardioExercises,
   bodyPartColors,
@@ -222,20 +250,33 @@ export default function DateDetailView({
   isDark = false,
   workoutSets,
   cardioLogs,
+  bodyLogs = {},
+  bodySettings = DEFAULT_BODY_SETTINGS,
   onBack,
   onOpenExercisePicker,
   onOpenWorkoutLog,
   onOpenCardioLog,
+  onOpenBodyLog,
   onDeleteExerciseForDate,
   onDeleteCardioLog,
   onDeleteAllForDate,
+  onDeleteBodyLog,
 }) {
+  const [internalTab, setInternalTab] = useState(activeTab);
   const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
   const [openCardId, setOpenCardId] = useState(null);
 
+  const detailTab = onChangeTab ? activeTab : internalTab;
+  const handleChangeTab = (nextTab) => {
+    if (nextTab === detailTab) return;
+    setOpenCardId(null);
+    if (onChangeTab) onChangeTab(nextTab);
+    else setInternalTab(nextTab);
+  };
+
   useEffect(() => {
     setOpenCardId(null);
-  }, [dateKey]);
+  }, [dateKey, detailTab]);
 
   const dayData = useMemo(() => {
     const exerciseMap = {};
@@ -300,6 +341,56 @@ export default function DateDetailView({
     };
   }, [dateKey, exercises, cardioExercises, workoutSets, cardioLogs]);
 
+  const bodyData = useMemo(() => {
+    const log = bodyLogs?.[dateKey] || null;
+    const hasBody = isBodyLogRecorded(log);
+    const metrics = computeBodyMetrics(log, bodySettings?.baseBmr ?? null);
+    const fieldOrder = normalizeBodyFieldOrder(bodySettings?.fieldOrder);
+
+    const metricItems = fieldOrder.map((key) => {
+      const meta = BODY_DETAIL_FIELDS[key];
+      return {
+        key,
+        label: meta.label,
+        value: formatBodyDetailMetric(log?.[key], meta.unit, meta.allowDecimal),
+      };
+    });
+
+    const summaryParts = [];
+    if (hasBody) {
+      if (log?.weight !== null && log?.weight !== undefined && log?.weight !== '' && Number.isFinite(Number(log.weight))) {
+        summaryParts.push(`체중 ${formatBodyDetailMetric(log.weight, 'kg', true)}`);
+      }
+      if (metrics.deficit !== null) {
+        const deficitLabel =
+          metrics.deficit > 0 ? '적자' : metrics.deficit < 0 ? '초과' : '균형';
+        summaryParts.push(`${deficitLabel} ${formatNumber(Math.abs(metrics.deficit))}kcal`);
+      } else if (metrics.intakeKcal !== null) {
+        summaryParts.push(`섭취 ${formatNumber(metrics.intakeKcal)}kcal`);
+      }
+      if (summaryParts.length === 0 && log?.memo && log.memo.trim()) {
+        summaryParts.push('특이점 메모 기록됨');
+      }
+    }
+
+    return {
+      log,
+      hasBody,
+      metrics,
+      metricItems,
+      summaryLine: summaryParts.join(' · '),
+    };
+  }, [bodyLogs, bodySettings?.baseBmr, bodySettings?.fieldOrder, dateKey]);
+
+  const headerSubtitle =
+    detailTab === 'workout'
+      ? dayData.hasAny
+        ? dayData.summaryLine
+        : ''
+      : bodyData.hasBody
+      ? bodyData.summaryLine
+      : '';
+
   return (
     <div
       className="min-h-screen flex flex-col"
@@ -319,35 +410,38 @@ export default function DateDetailView({
             <h1 className="text-base font-bold text-stone-900 tabular-nums truncate">
               {formatKoreanDateWithDay(dateKey)}
             </h1>
-            {dayData.hasAny && (
+            {headerSubtitle && (
               <p className="text-[11px] text-stone-400 tabular-nums truncate">
-                {dayData.summaryLine}
+                {headerSubtitle}
               </p>
             )}
           </div>
         </div>
 
-        {dayData.hasAny && (
-          <button
-            type="button"
-            onClick={() => setShowDeleteAllConfirm(true)}
-            className="px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold active:bg-rose-100 shrink-0"
-          >
-            전체 삭제
-          </button>
-        )}
+        <SwipeSegmentedToggle
+          options={[
+            { key: 'workout', label: '운동' },
+            { key: 'body', label: '신체' },
+          ]}
+          value={detailTab}
+          onChange={handleChangeTab}
+          ariaLabel="기록 유형 전환"
+          className="inline-flex items-center shrink-0"
+          buttonClassName="px-3 py-1.5 rounded-lg text-xs"
+        />
       </header>
 
       <main className="px-4 pt-4 space-y-5 flex-1">
-        {!dayData.hasAny ? (
-          <div className="mt-16 text-center space-y-2">
-            <p className="text-sm font-semibold text-stone-500">저장된 운동이 없습니다.</p>
-            <p className="text-xs text-stone-400">
-              우측 하단 + 버튼을 눌러 트레이닝을 기록해 보세요.
-            </p>
-          </div>
-        ) : (
-          <>
+        {detailTab === 'workout' ? (
+          !dayData.hasAny ? (
+            <div className="mt-16 text-center space-y-2">
+              <p className="text-sm font-semibold text-stone-500">저장된 운동이 없습니다.</p>
+              <p className="text-xs text-stone-400">
+                우측 하단 + 버튼을 눌러 트레이닝을 기록해 보세요.
+              </p>
+            </div>
+          ) : (
+            <>
             {dayData.strengthList.length > 0 && (
               <section className="space-y-3">
                 <h2 className="text-xs font-bold text-stone-500 px-1">근력</h2>
@@ -575,7 +669,162 @@ export default function DateDetailView({
                 })}
               </section>
             )}
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setShowDeleteAllConfirm(true)}
+                className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold active:bg-rose-100"
+              >
+                전체 삭제
+              </button>
+            </div>
           </>
+          )
+        ) : !bodyData.hasBody ? (
+          <div className="mt-16 text-center space-y-2">
+            <p className="text-sm font-semibold text-stone-500">저장된 신체 기록이 없습니다.</p>
+            <p className="text-xs text-stone-400">
+              우측 하단 + 버튼을 눌러 신체·식단을 기록해 보세요.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <section className="space-y-3">
+              <h2 className="text-xs font-bold text-stone-500 px-1">신체 · 식단</h2>
+              <SwipeToDeleteCard
+                isOpen={openCardId === 'body_record'}
+                onOpenChange={(next) =>
+                  setOpenCardId(
+                    next ? 'body_record' : (prev) => (prev === 'body_record' ? null : prev)
+                  )
+                }
+                onBeforeSwipe={() =>
+                  setOpenCardId((prev) => (prev && prev !== 'body_record' ? null : prev))
+                }
+                onDelete={() => onDeleteBodyLog?.(dateKey)}
+                deleteAriaLabel="신체 기록 삭제"
+              >
+                <article className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => onOpenBodyLog?.(dateKey)}
+                    className="w-full text-left px-3.5 py-2.5 border-b border-stone-100 flex items-center justify-between gap-2 active:bg-stone-50 transition-colors"
+                  >
+                    <h3 className="text-base font-bold text-stone-900 truncate leading-snug">
+                      신체 · 식단 기록
+                    </h3>
+                    <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
+                  </button>
+
+                  <div className="p-3 space-y-2.5">
+                    <div className="grid grid-cols-2 gap-2 tabular-nums">
+                      {bodyData.metricItems.map((item) => (
+                        <div
+                          key={item.key}
+                          className="px-3 py-2 rounded-xl bg-[#FAF9F6] border border-stone-200/70 flex items-center justify-between gap-2"
+                        >
+                          <span className="text-[11px] text-stone-400 shrink-0">{item.label}</span>
+                          <span
+                            className={`text-xs font-bold truncate ${
+                              item.value === '-' ? 'text-stone-400' : 'text-stone-900'
+                            }`}
+                          >
+                            {item.value}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    {bodyData.log?.memo && bodyData.log.memo.trim() && (
+                      <div className="px-2.5 py-1.5 rounded-lg bg-amber-50/70 border border-amber-200/60 text-xs text-stone-700 leading-relaxed flex items-start gap-1.5">
+                        <MessageSquare className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                        <span className="whitespace-pre-wrap break-words">
+                          {bodyData.log.memo.trim()}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </article>
+              </SwipeToDeleteCard>
+            </section>
+
+            {(bodyData.metrics.deficit !== null ||
+              bodyData.metrics.bmrPlusTef !== null ||
+              bodyData.metrics.effectiveBmr !== null) && (
+              <section className="bg-white rounded-2xl border border-stone-200 shadow-sm px-4 py-4 space-y-3">
+                <div className="text-center space-y-1.5">
+                  <p className="text-[11px] font-semibold text-stone-400">칼로리 적자</p>
+                  {bodyData.metrics.deficit !== null ? (
+                    <>
+                      <div className="flex items-center justify-center gap-2 tabular-nums">
+                        <span
+                          className={`text-2xl font-bold tracking-tight ${
+                            bodyData.metrics.deficit > 0
+                              ? 'text-emerald-600'
+                              : bodyData.metrics.deficit < 0
+                              ? 'text-rose-600'
+                              : 'text-stone-800'
+                          }`}
+                        >
+                          {formatNumber(Math.abs(bodyData.metrics.deficit))}
+                          <span className="text-sm font-semibold ml-1">kcal</span>
+                        </span>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-bold leading-none ${
+                            bodyData.metrics.deficit > 0
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                              : bodyData.metrics.deficit < 0
+                              ? 'bg-rose-50 border-rose-200 text-rose-700'
+                              : 'bg-stone-100 border-stone-200 text-stone-600'
+                          }`}
+                        >
+                          {bodyData.metrics.deficit > 0
+                            ? '적자'
+                            : bodyData.metrics.deficit < 0
+                            ? '초과'
+                            : '균형'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-stone-400 tabular-nums">
+                        총 소비 {formatNumber(bodyData.metrics.totalBurn)} − 섭취{' '}
+                        {formatNumber(bodyData.metrics.intakeKcal)} kcal
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-stone-400">
+                      기준 BMR·섭취·활동 칼로리가 모두 입력되면 자동 계산됩니다.
+                    </p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-stone-100 tabular-nums">
+                  <div className="px-2.5 py-2 rounded-xl bg-[#FAF9F6] border border-stone-200/70 text-center">
+                    <p className="text-[10px] font-medium text-stone-400">기준 BMR</p>
+                    <p className="text-xs font-bold text-stone-900 mt-0.5">
+                      {bodyData.metrics.effectiveBmr !== null
+                        ? `${formatNumber(bodyData.metrics.effectiveBmr)}`
+                        : '-'}
+                    </p>
+                  </div>
+                  <div className="px-2.5 py-2 rounded-xl bg-[#FAF9F6] border border-stone-200/70 text-center">
+                    <p className="text-[10px] font-medium text-stone-400">TEF (10%)</p>
+                    <p className="text-xs font-bold text-stone-900 mt-0.5">
+                      {bodyData.metrics.tef !== null ? `${formatNumber(bodyData.metrics.tef)}` : '-'}
+                    </p>
+                  </div>
+                  <div className="px-2.5 py-2 rounded-xl bg-[#FAF9F6] border border-stone-200/70 text-center">
+                    <p className="text-[10px] font-medium text-stone-400">BMR+TEF</p>
+                    <p className="text-xs font-bold text-stone-900 mt-0.5">
+                      {bodyData.metrics.bmrPlusTef !== null
+                        ? `${formatNumber(bodyData.metrics.bmrPlusTef)}`
+                        : '-'}
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+          </div>
         )}
       </main>
 
@@ -583,14 +832,29 @@ export default function DateDetailView({
         className="fixed left-1/2 -translate-x-1/2 w-full max-w-md pointer-events-none z-20 px-4 flex justify-end"
         style={{ bottom: 'calc(5.25rem + env(safe-area-inset-bottom))' }}
       >
-        <button
-          type="button"
-          onClick={onOpenExercisePicker}
-          aria-label="운동 추가"
-          className="pointer-events-auto w-14 h-14 rounded-full bg-stone-900 text-white shadow-lg flex items-center justify-center active:scale-95 active:bg-stone-800 transition-transform"
-        >
-          <Plus className="w-6 h-6" strokeWidth={2.5} />
-        </button>
+        {detailTab === 'workout' ? (
+          <button
+            type="button"
+            onClick={onOpenExercisePicker}
+            aria-label="운동 추가"
+            className="pointer-events-auto w-14 h-14 rounded-full bg-stone-900 text-white shadow-lg flex items-center justify-center active:scale-95 active:bg-stone-800 transition-transform"
+          >
+            <Plus className="w-6 h-6" strokeWidth={2.5} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onOpenBodyLog?.(dateKey)}
+            aria-label={bodyData.hasBody ? '신체 기록 편집' : '신체 기록 추가'}
+            className="pointer-events-auto w-14 h-14 rounded-full bg-stone-900 text-white shadow-lg flex items-center justify-center active:scale-95 active:bg-stone-800 transition-transform"
+          >
+            {bodyData.hasBody ? (
+              <Pencil className="w-5 h-5" strokeWidth={2.2} />
+            ) : (
+              <Plus className="w-6 h-6" strokeWidth={2.5} />
+            )}
+          </button>
+        )}
       </div>
 
       {showDeleteAllConfirm && (
