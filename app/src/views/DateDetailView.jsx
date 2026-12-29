@@ -24,6 +24,7 @@ import {
 } from '../components/CommonComponents';
 
 const SWIPE_DELETE_ACTION_WIDTH = 76;
+const RIGHT_EDGE_SWIPE_ZONE = 40;
 
 function SwipeToDeleteCard({
   isOpen,
@@ -31,6 +32,7 @@ function SwipeToDeleteCard({
   onBeforeSwipe,
   onDelete,
   deleteAriaLabel,
+  shouldIgnoreSwipeStart = null,
   children,
 }) {
   const [dragOffset, setDragOffset] = useState(null);
@@ -39,11 +41,13 @@ function SwipeToDeleteCard({
   const isOpenRef = useRef(isOpen);
   const onOpenChangeRef = useRef(onOpenChange);
   const onBeforeSwipeRef = useRef(onBeforeSwipe);
+  const shouldIgnoreSwipeStartRef = useRef(shouldIgnoreSwipeStart);
   const removeListenersRef = useRef(null);
 
   isOpenRef.current = isOpen;
   onOpenChangeRef.current = onOpenChange;
   onBeforeSwipeRef.current = onBeforeSwipe;
+  shouldIgnoreSwipeStartRef.current = shouldIgnoreSwipeStart;
 
   useEffect(() => {
     return () => {
@@ -56,6 +60,9 @@ function SwipeToDeleteCard({
 
   const handlePointerDown = (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (!isOpenRef.current && shouldIgnoreSwipeStartRef.current?.(e.clientX)) {
+      return;
+    }
 
     if (removeListenersRef.current) {
       removeListenersRef.current();
@@ -178,6 +185,8 @@ function SwipeToDeleteCard({
   return (
     <div
       className="relative rounded-2xl shadow-sm overflow-hidden"
+      data-swipe-delete-card="true"
+      data-swipe-delete-open={isOpen ? 'true' : undefined}
       data-no-swipe-back={isOpen ? 'true' : undefined}
     >
       <div
@@ -391,10 +400,178 @@ export default function DateDetailView({
       ? bodyData.summaryLine
       : '';
 
+  // 운동 ↔ 신체 탭 스와이프 전환
+  // - 운동 탭: 카드 밖 빈 공간·상단 바·화면 오른쪽 끝에서 우→좌 스와이프 시 신체로 전환
+  // - 신체 탭: 좌→우 스와이프 시 운동으로 전환 (열린 삭제 트레이는 먼저 닫힘)
+  const [swipeX, setSwipeX] = useState(0);
+  const [isSwiping, setIsSwiping] = useState(false);
+  const pageRef = useRef(null);
+  const swipeStateRef = useRef(null);
+  const removePageSwipeListenersRef = useRef(null);
+  const suppressPageClickRef = useRef(false);
+  const detailTabRef = useRef(detailTab);
+  const openCardIdRef = useRef(openCardId);
+  const handleChangeTabRef = useRef(handleChangeTab);
+
+  detailTabRef.current = detailTab;
+  openCardIdRef.current = openCardId;
+  handleChangeTabRef.current = handleChangeTab;
+
+  const isInRightEdgeZone = (clientX) => {
+    const rect = pageRef.current?.getBoundingClientRect();
+    if (rect) {
+      return rect.right - clientX <= RIGHT_EDGE_SWIPE_ZONE;
+    }
+    return typeof window !== 'undefined' && window.innerWidth - clientX <= RIGHT_EDGE_SWIPE_ZONE;
+  };
+
+  useEffect(() => {
+    setSwipeX(0);
+    setIsSwiping(false);
+  }, [dateKey, detailTab]);
+
+  useEffect(() => {
+    return () => {
+      if (removePageSwipeListenersRef.current) {
+        removePageSwipeListenersRef.current();
+        removePageSwipeListenersRef.current = null;
+      }
+    };
+  }, []);
+
+  const handlePagePointerDown = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    const target = e.target;
+    if (target instanceof HTMLElement) {
+      if (target.closest('input, textarea, select, [data-swipe-delete-open="true"]')) return;
+    }
+
+    const currentTab = detailTabRef.current;
+    if (currentTab === 'workout') {
+      if (openCardIdRef.current !== null) return;
+      const startedOnCard =
+        target instanceof HTMLElement && Boolean(target.closest('[data-swipe-delete-card="true"]'));
+      if (startedOnCard && !isInRightEdgeZone(e.clientX)) {
+        return;
+      }
+    }
+
+    if (removePageSwipeListenersRef.current) {
+      removePageSwipeListenersRef.current();
+      removePageSwipeListenersRef.current = null;
+    }
+
+    const expected = currentTab === 'workout' ? 'toBody' : 'toWorkout';
+    swipeStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: Date.now(),
+      expected,
+      locked: null,
+      lastDx: 0,
+    };
+
+    const handleMove = (ev) => {
+      const state = swipeStateRef.current;
+      if (!state || ev.pointerId !== state.pointerId) return;
+
+      const dx = ev.clientX - state.startX;
+      const dy = ev.clientY - state.startY;
+
+      if (state.locked === null) {
+        if (Math.hypot(dx, dy) < 10) return;
+        if (Math.abs(dy) >= Math.abs(dx)) {
+          swipeStateRef.current = null;
+          detach();
+          return;
+        }
+        if (state.expected === 'toBody' && dx >= 0) {
+          swipeStateRef.current = null;
+          detach();
+          return;
+        }
+        if (state.expected === 'toWorkout' && dx <= 0) {
+          swipeStateRef.current = null;
+          detach();
+          return;
+        }
+        state.locked = 'swipe';
+        suppressPageClickRef.current = true;
+        setIsSwiping(true);
+      }
+
+      if (state.locked === 'swipe') {
+        state.lastDx = dx;
+        const nextOffset =
+          state.expected === 'toBody'
+            ? Math.max(-96, Math.min(0, dx * 0.45))
+            : Math.min(96, Math.max(0, dx * 0.45));
+        setSwipeX(nextOffset);
+      }
+    };
+
+    const handleEnd = (ev) => {
+      const state = swipeStateRef.current;
+      if (!state || (ev && ev.pointerId !== state.pointerId)) return;
+
+      swipeStateRef.current = null;
+      detach();
+
+      if (state.locked === 'swipe') {
+        const dx = state.lastDx;
+        const elapsed = Math.max(1, Date.now() - state.startTime);
+        const velocity = dx / elapsed;
+
+        if (state.expected === 'toBody' && (dx <= -52 || (dx <= -28 && velocity <= -0.35))) {
+          handleChangeTabRef.current?.('body');
+        } else if (state.expected === 'toWorkout' && (dx >= 52 || (dx >= 28 && velocity >= 0.35))) {
+          handleChangeTabRef.current?.('workout');
+        }
+
+        setIsSwiping(false);
+        setSwipeX(0);
+        setTimeout(() => {
+          suppressPageClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    const detach = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
+      if (removePageSwipeListenersRef.current === detach) {
+        removePageSwipeListenersRef.current = null;
+      }
+    };
+
+    removePageSwipeListenersRef.current = detach;
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleEnd);
+    window.addEventListener('pointercancel', handleEnd);
+  };
+
+  const handlePageClickCapture = (e) => {
+    if (suppressPageClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressPageClickRef.current = false;
+    }
+  };
+
   return (
     <div
+      ref={pageRef}
+      data-no-swipe-back={detailTab === 'body' ? 'true' : undefined}
+      onPointerDown={handlePagePointerDown}
+      onClickCapture={handlePageClickCapture}
       className="min-h-screen flex flex-col"
-      style={{ paddingBottom: 'calc(9.5rem + env(safe-area-inset-bottom))' }}
+      style={{
+        paddingBottom: 'calc(9.5rem + env(safe-area-inset-bottom))',
+        touchAction: 'pan-y',
+      }}
     >
       <header className="sticky top-0 z-20 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-stone-200/80 px-4 py-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -431,7 +608,17 @@ export default function DateDetailView({
         />
       </header>
 
-      <main className="px-4 pt-4 space-y-5 flex-1">
+      <main className="px-4 pt-4 flex-1 overflow-x-clip">
+        <div
+          className="space-y-5"
+          style={{
+            transform: `translate3d(${swipeX}px, 0, 0)`,
+            opacity: 1 - Math.min(0.32, Math.abs(swipeX) / 140),
+            transition: isSwiping
+              ? 'none'
+              : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out',
+          }}
+        >
         {detailTab === 'workout' ? (
           !dayData.hasAny ? (
             <div className="mt-16 text-center space-y-2">
@@ -464,6 +651,7 @@ export default function DateDetailView({
                       }
                       onDelete={() => onDeleteExerciseForDate(dateKey, exercise.id)}
                       deleteAriaLabel={`${exercise.name} 기록 삭제`}
+                      shouldIgnoreSwipeStart={isInRightEdgeZone}
                     >
                       <article className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
                         <button
@@ -623,6 +811,7 @@ export default function DateDetailView({
                       }
                       onDelete={() => onDeleteCardioLog(log.id)}
                       deleteAriaLabel={`${exercise.name} 기록 삭제`}
+                      shouldIgnoreSwipeStart={isInRightEdgeZone}
                     >
                       <article className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
                         <button
@@ -826,6 +1015,7 @@ export default function DateDetailView({
             )}
           </div>
         )}
+        </div>
       </main>
 
       <div
