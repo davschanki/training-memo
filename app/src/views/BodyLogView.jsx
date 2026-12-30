@@ -19,7 +19,6 @@ import {
   shiftDateKey,
   parseDateKey,
   formatKoreanDateNoPadWithDay,
-  formatShortDate,
   formatNumber,
   isBodyLogRecorded,
   computeBodyMetrics,
@@ -111,19 +110,7 @@ function getLatestPreviousBodyValues(bodyLogs, dateKey) {
 
 function buildInitialFormForDate(bodyLogs, dateKey) {
   const existing = bodyLogs?.[dateKey] || null;
-  if (existing && isBodyLogRecorded(existing)) {
-    return buildFormFromLog(existing);
-  }
-  const latestPrev = getLatestPreviousBodyValues(bodyLogs, dateKey);
-  return {
-    weight: latestPrev.weight,
-    waist: latestPrev.waist,
-    hrv: latestPrev.hrv,
-    intakeKcal: latestPrev.intakeKcal,
-    proteinG: latestPrev.proteinG,
-    activeKcal: latestPrev.activeKcal,
-    memo: '',
-  };
+  return buildFormFromLog(existing);
 }
 
 export default function BodyLogView({
@@ -150,7 +137,6 @@ export default function BodyLogView({
     [bodySettings?.fieldOrder]
   );
   const existingLog = bodyLogs[dateKey] || null;
-  const hasSavedLogForDate = isBodyLogRecorded(existingLog);
 
   const [form, setForm] = useState(() => buildInitialFormForDate(bodyLogs, dateKey));
   const [isPinnedOpen, setIsPinnedOpen] = useState(false);
@@ -189,7 +175,7 @@ export default function BodyLogView({
     };
   }, []);
 
-  // 날짜 변경 시 해당 날짜 저장값 또는 직전 기록값으로 폼 초기화
+  // 날짜 변경 시 해당 날짜에 저장된 값으로만 폼 초기화 (미기록 날짜는 빈칸)
   useEffect(() => {
     hasUserEditedRef.current = false;
     lastOwnSavedRef.current = null;
@@ -215,7 +201,7 @@ export default function BodyLogView({
     setDraftPinnedMemo(bodyPinnedMemo || '');
   }, [bodyPinnedMemo]);
 
-  // 직전 기록 탐색 (새 날짜 기본 고정값 및 안내 표시용)
+  // 직전 기록 탐색 (연한 placeholder 힌트 표시용)
   const previousHints = useMemo(
     () => getLatestPreviousBodyValues(bodyLogs, dateKey),
     [bodyLogs, dateKey]
@@ -751,14 +737,8 @@ export default function BodyLogView({
           <div className="px-3.5 py-2.5 border-b border-stone-100 flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-stone-900">신체 · 식단 기록</span>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-[11px] text-stone-400 tabular-nums">
-                {isOrderEditOpen
-                  ? '드래그로 순서 변경'
-                  : hasSavedLogForDate
-                  ? '자동 저장'
-                  : previousHints.latestDate
-                  ? `${formatShortDate(previousHints.latestDate)} 기준 · 수정 시 저장`
-                  : '자동 저장'}
+              <span className="text-[11px] text-stone-400">
+                {isOrderEditOpen ? '드래그로 순서 변경' : '자동 저장'}
               </span>
               <button
                 type="button"

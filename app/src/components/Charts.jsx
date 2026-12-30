@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   parseDateKey,
-  formatKoreanDate,
   formatShortDate,
   formatNumber,
   generateId,
@@ -259,12 +258,6 @@ export function MiniBarChart({
           );
         })}
       </svg>
-
-      {activeItem && (
-        <div className="text-center text-[11px] font-semibold text-stone-500 tabular-nums">
-          {formatKoreanDate(activeItem.date)}
-        </div>
-      )}
     </div>
   );
 }
@@ -500,12 +493,6 @@ export function MiniLineChart({
           );
         })}
       </svg>
-
-      {activeItem && (
-        <div className="text-center text-[11px] font-semibold text-stone-500 tabular-nums">
-          {formatKoreanDate(activeItem.date)}
-        </div>
-      )}
     </div>
   );
 }
@@ -798,12 +785,6 @@ export function MiniSignedBarChart({
           );
         })}
       </svg>
-
-      {activeItem && (
-        <div className="text-center text-[11px] font-semibold text-stone-500 tabular-nums">
-          {formatKoreanDate(activeItem.date)}
-        </div>
-      )}
     </div>
   );
 }
@@ -1020,12 +1001,6 @@ export function MiniDualBarChart({
           );
         })}
       </svg>
-
-      {activeItem && (
-        <div className="text-center text-[11px] font-semibold text-stone-500 tabular-nums">
-          {formatKoreanDate(activeItem.date)}
-        </div>
-      )}
     </div>
   );
 }
