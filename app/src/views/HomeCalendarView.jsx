@@ -9,7 +9,11 @@ import {
   formatDuration,
   formatDurationSeconds,
   isDurationExercise,
+  isUnilateralExercise,
+  isUnilateralSet,
   isSetRecorded,
+  countLogicalSets,
+  getSetPeakMetrics,
   isBodyLogRecorded,
   computeBodyMetrics,
   getBodyPartHexColor,
@@ -267,17 +271,22 @@ export default function HomeCalendarView({
       groups[ex.id].sets.push(s);
 
       if (isSetRecorded(s)) {
+        const peak = getSetPeakMetrics(s, ex);
         if (isDurationExercise(ex)) {
-          const dur = Number(s.durationSeconds) || 0;
-          if (dur > 0 && (!groups[ex.id].bestDuration || dur > groups[ex.id].bestDuration)) {
-            groups[ex.id].bestDuration = dur;
+          if (
+            peak.maxDuration > 0 &&
+            (!groups[ex.id].bestDuration || peak.maxDuration > groups[ex.id].bestDuration)
+          ) {
+            groups[ex.id].bestDuration = peak.maxDuration;
           }
-        } else {
-          const w = Number(s.weight) || 0;
-          const r = Number(s.reps) || 0;
+        } else if (peak.maxWeight > 0 || peak.maxWeightReps > 0) {
           const prevBest = groups[ex.id].bestSet;
-          if (!prevBest || w > prevBest.weight || (w === prevBest.weight && r > prevBest.reps)) {
-            groups[ex.id].bestSet = { weight: w, reps: r };
+          if (
+            !prevBest ||
+            peak.maxWeight > prevBest.weight ||
+            (peak.maxWeight === prevBest.weight && peak.maxWeightReps > prevBest.reps)
+          ) {
+            groups[ex.id].bestSet = { weight: peak.maxWeight, reps: peak.maxWeightReps };
           }
         }
       }
@@ -286,7 +295,9 @@ export default function HomeCalendarView({
     const strengthItems = groupOrder.map((id) => {
       const g = groups[id];
       g.sets.sort((a, b) => a.setOrder - b.setOrder);
-      return g;
+      const counts = countLogicalSets(g.sets);
+      const hasRecorded = g.sets.some(isSetRecorded);
+      return { ...g, logicalCounts: counts, hasRecorded };
     });
 
     const todayCardio = cardioLogs
@@ -298,9 +309,18 @@ export default function HomeCalendarView({
       0
     );
 
+    const todayStrengthSets = todaySets.filter((s) => Boolean(exerciseMap[s.exerciseId]));
+    const todayStrengthLogical = countLogicalSets(todayStrengthSets);
+    const hasAnyRecordedToday = todayStrengthSets.some(isSetRecorded);
+
     const summaryParts = [];
     if (strengthItems.length > 0) {
-      summaryParts.push(`근력 ${strengthItems.length}종목 ${todaySets.length}세트`);
+      const setLabel = !hasAnyRecordedToday
+        ? `${todayStrengthLogical.total}세트`
+        : `${todayStrengthLogical.completed}세트${
+            todayStrengthLogical.partial > 0 ? ` (부분 ${todayStrengthLogical.partial})` : ''
+          }`;
+      summaryParts.push(`근력 ${strengthItems.length}종목 ${setLabel}`);
     }
     if (todayCardio.length > 0) {
       const durText = formatDuration(cardioTotalMins);
@@ -656,47 +676,64 @@ export default function HomeCalendarView({
                         근력
                       </div>
                       <div className="divide-y divide-stone-100">
-                        {todaySummary.strengthItems.map(({ exercise, sets, bestSet, bestDuration }) => {
-                          const partHex = getBodyPartHexColor(exercise.bodyPart, bodyPartColors);
-                          const eqStyle = getEquipmentStyle(
-                            exercise.equipment,
-                            equipmentColors,
-                            isDark
-                          );
-                          const isDuration = isDurationExercise(exercise);
-                          const memoSets = sets.filter((s) => s.memo && s.memo.trim());
+                        {todaySummary.strengthItems.map(
+                          ({ exercise, sets, bestSet, bestDuration, logicalCounts, hasRecorded }) => {
+                            const partHex = getBodyPartHexColor(exercise.bodyPart, bodyPartColors);
+                            const eqStyle = getEquipmentStyle(
+                              exercise.equipment,
+                              equipmentColors,
+                              isDark
+                            );
+                            const isDuration = isDurationExercise(exercise);
+                            const isUni =
+                              isUnilateralExercise(exercise) || sets.some(isUnilateralSet);
+                            const memoSets = sets.filter((s) => s.memo && s.memo.trim());
+                            const setCountLabel = !hasRecorded
+                              ? `${sets.length}세트`
+                              : isUni
+                              ? `${logicalCounts.completed}세트${
+                                  logicalCounts.partial > 0
+                                    ? ` · 부분 ${logicalCounts.partial}`
+                                    : ''
+                                }`
+                              : `${sets.length}세트`;
 
-                          return (
-                            <button
-                              key={exercise.id}
-                              type="button"
-                              onClick={() => onOpenExerciseFromToday(todayKey, exercise.id)}
-                              className="w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 active:bg-stone-50 transition-colors"
-                            >
-                              <span
-                                className="w-1 self-stretch rounded-full shrink-0"
-                                style={{ backgroundColor: eqStyle.barHex }}
-                              />
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                                  <span
-                                    className="w-1.5 h-1.5 rounded-full shrink-0"
-                                    style={{ backgroundColor: partHex }}
-                                  />
-                                  <span className="text-xs font-bold text-stone-900 truncate">
-                                    {exercise.name}
-                                  </span>
-                                  <EquipmentBadge
-                                    equipment={exercise.equipment}
-                                    machineBrand={exercise.machineBrand}
-                                    colorStyle={eqStyle}
-                                    compact
-                                  />
-                                </div>
-                                <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums mt-0.5">
-                                  <span className="font-semibold text-stone-700">
-                                    {sets.length}세트
-                                  </span>
+                            return (
+                              <button
+                                key={exercise.id}
+                                type="button"
+                                onClick={() => onOpenExerciseFromToday(todayKey, exercise.id)}
+                                className="w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 active:bg-stone-50 transition-colors"
+                              >
+                                <span
+                                  className="w-1 self-stretch rounded-full shrink-0"
+                                  style={{ backgroundColor: eqStyle.barHex }}
+                                />
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                    <span
+                                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                                      style={{ backgroundColor: partHex }}
+                                    />
+                                    <span className="text-xs font-bold text-stone-900 truncate">
+                                      {exercise.name}
+                                    </span>
+                                    <EquipmentBadge
+                                      equipment={exercise.equipment}
+                                      machineBrand={exercise.machineBrand}
+                                      colorStyle={eqStyle}
+                                      compact
+                                    />
+                                    {isUni && (
+                                      <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] rounded-md border border-stone-200 bg-[#FAF9F6] text-stone-600 font-semibold shrink-0">
+                                        편측
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums mt-0.5">
+                                    <span className="font-semibold text-stone-700">
+                                      {setCountLabel}
+                                    </span>
                                   {isDuration && bestDuration > 0 && (
                                     <>
                                       <span className="text-stone-300">·</span>

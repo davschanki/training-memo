@@ -4,7 +4,12 @@ import {
   INITIAL_BODY_BAR_COLOR,
   DEFAULT_BODY_SETTINGS,
 } from '../constants/tokens';
-import { isBodyLogRecorded, normalizeBodyFieldOrder } from './workoutUtils';
+import {
+  isBodyLogRecorded,
+  normalizeBodyFieldOrder,
+  isUnilateralSet,
+  normalizeUnilateralSide,
+} from './workoutUtils';
 
 export const BACKUP_SCHEMA_VERSION = 2;
 
@@ -322,6 +327,23 @@ export function parseAndValidateBackup(rawText) {
     fieldOrder: normalizeBodyFieldOrder(rawBodySettings.fieldOrder),
   };
 
+  const normalizedExercises = data.exercises.map((ex) => ({
+    ...ex,
+    isUnilateral: Boolean(ex.isUnilateral),
+  }));
+
+  const normalizedSets = data.sets.map((s) => {
+    if (isUnilateralSet(s)) {
+      return {
+        ...s,
+        isUnilateral: true,
+        left: normalizeUnilateralSide(s.left),
+        right: normalizeUnilateralSide(s.right),
+      };
+    }
+    return s;
+  });
+
   const normalizedData = {
     bodyParts: data.bodyParts,
     partColors: isPlainObject(data.partColors) ? data.partColors : {},
@@ -332,9 +354,9 @@ export function parseAndValidateBackup(rawText) {
     cardioColor: isValidNonEmptyString(data.cardioColor)
       ? data.cardioColor
       : INITIAL_CARDIO_COLOR,
-    exercises: data.exercises,
+    exercises: normalizedExercises,
     cardioExercises: data.cardioExercises,
-    sets: data.sets,
+    sets: normalizedSets,
     cardioLogs: data.cardioLogs,
     pinnedMemos: isPlainObject(data.pinnedMemos) ? data.pinnedMemos : {},
     cardioPinnedMemos: isPlainObject(data.cardioPinnedMemos) ? data.cardioPinnedMemos : {},

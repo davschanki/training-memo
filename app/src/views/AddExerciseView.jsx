@@ -34,6 +34,7 @@ export default function AddExerciseView({
   const [equipment, setEquipment] = useState('dumbbell');
   const [machineBrand, setMachineBrand] = useState('');
   const [trackingType, setTrackingType] = useState('weight');
+  const [isUnilateral, setIsUnilateral] = useState(false);
   const [cardioName, setCardioName] = useState('');
   const [cardioZone, setCardioZone] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -81,7 +82,8 @@ export default function AddExerciseView({
         ex.name === name &&
         ex.equipment === equipment &&
         (ex.machineBrand || '') === brand &&
-        (ex.trackingType || 'weight') === trackingType
+        (ex.trackingType || 'weight') === trackingType &&
+        Boolean(ex.isUnilateral) === isUnilateral
     );
     if (isDuplicate) {
       setErrorMsg('동일한 부위·종목·장비 조합이 이미 등록되어 있습니다.');
@@ -94,6 +96,7 @@ export default function AddExerciseView({
       equipment,
       machineBrand: brand,
       trackingType,
+      isUnilateral,
     });
   };
 
@@ -283,6 +286,35 @@ export default function AddExerciseView({
                     );
                   })}
                 </div>
+              </div>
+
+              <div className="pt-1">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isUnilateral}
+                  onClick={() => {
+                    setIsUnilateral((prev) => !prev);
+                    setErrorMsg('');
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-[#FAF9F6] flex items-center justify-between gap-3 text-left active:bg-stone-100 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-stone-800 leading-snug">
+                      원암/편측 운동 (좌·우 1세트 묶기)
+                    </p>
+                    <p className="text-[11px] text-stone-400 mt-0.5 leading-snug">
+                      좌(L)·우(R)를 함께 기록하고 총 세트 수는 1세트로 집계
+                    </p>
+                  </div>
+                  <span
+                    className={`w-10 h-6 rounded-full p-0.5 flex items-center transition-colors shrink-0 ${
+                      isUnilateral ? 'bg-stone-900 justify-end' : 'bg-stone-300 justify-start'
+                    }`}
+                  >
+                    <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                  </span>
+                </button>
               </div>
             </div>
           </>

@@ -100,6 +100,47 @@ export function isDurationExercise(exercise) {
   return exercise?.trackingType === 'duration';
 }
 
+export function isUnilateralExercise(exercise) {
+  return Boolean(exercise?.isUnilateral);
+}
+
+export function isUnilateralSet(set) {
+  if (!set || typeof set !== 'object') return false;
+  return Boolean(
+    set.isUnilateral === true ||
+      (set.left && typeof set.left === 'object') ||
+      (set.right && typeof set.right === 'object')
+  );
+}
+
+export function normalizeUnilateralSide(side) {
+  const toOptNum = (v) => {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  return {
+    weight: toOptNum(side?.weight),
+    reps: toOptNum(side?.reps),
+    durationSeconds: toOptNum(side?.durationSeconds),
+    done: Boolean(side?.done),
+  };
+}
+
+export function isUnilateralSideRecorded(side) {
+  if (!side || typeof side !== 'object') return false;
+  const hasWeight =
+    side.weight !== null && side.weight !== undefined && side.weight !== '' && Number(side.weight) > 0;
+  const hasReps =
+    side.reps !== null && side.reps !== undefined && side.reps !== '' && Number(side.reps) > 0;
+  const hasDuration =
+    side.durationSeconds !== null &&
+    side.durationSeconds !== undefined &&
+    side.durationSeconds !== '' &&
+    Number(side.durationSeconds) > 0;
+  return hasWeight || hasReps || hasDuration || Boolean(side.done);
+}
+
 export function formatDurationSeconds(totalSeconds) {
   const sec = Number(totalSeconds);
   if (!Number.isFinite(sec) || sec <= 0) return '';
@@ -147,6 +188,10 @@ export function calculate1RM(weight, reps) {
 // 루틴에서 불러온 공란 세트와 실제 수행된 세트를 구분
 export function isSetRecorded(s) {
   if (!s) return false;
+  if (isUnilateralSet(s)) {
+    const hasMemo = Boolean(s.memo && s.memo.trim());
+    return isUnilateralSideRecorded(s.left) || isUnilateralSideRecorded(s.right) || hasMemo;
+  }
   const hasWeight =
     s.weight !== null && s.weight !== undefined && s.weight !== '' && Number(s.weight) > 0;
   const hasReps =
@@ -158,6 +203,256 @@ export function isSetRecorded(s) {
     Number(s.durationSeconds) > 0;
   const hasMemo = Boolean(s.memo && s.memo.trim());
   return hasWeight || hasReps || hasDuration || hasMemo;
+}
+
+// 논리적 완료 세트 판정 (편측: L·R 모두 완료 체크 시에만 1세트, 일반: 기록된 세트 1세트)
+export function isSetCompleted(s) {
+  if (!s) return false;
+  if (isUnilateralSet(s)) {
+    return Boolean(s.left?.done && s.right?.done);
+  }
+  return isSetRecorded(s);
+}
+
+// 편측 부분 완료(1/2) 판정: L 또는 R 한쪽만 완료 체크된 상태
+export function isSetPartiallyCompleted(s) {
+  if (!s || !isUnilateralSet(s)) return false;
+  return Boolean(s.left?.done) !== Boolean(s.right?.done);
+}
+
+// 세트 목록의 논리적 완료 세트 수 & 부분 완료 세트 수 계산
+export function countLogicalSets(sets) {
+  if (!Array.isArray(sets)) return { completed: 0, partial: 0, total: 0 };
+  let completed = 0;
+  let partial = 0;
+  for (const s of sets) {
+    if (isSetCompleted(s)) {
+      completed += 1;
+    } else if (isSetPartiallyCompleted(s)) {
+      partial += 1;
+    }
+  }
+  return { completed, partial, total: sets.length };
+}
+
+// 세트당 볼륨 계산 (편측: (L.weight × L.reps) + (R.weight × R.reps), 일반: weight × reps)
+export function getSetVolume(s, exercise = null) {
+  if (!s || isDurationExercise(exercise)) return 0;
+  if (isUnilateralSet(s)) {
+    const lw = Number(s.left?.weight) || 0;
+    const lr = Number(s.left?.reps) || 0;
+    const rw = Number(s.right?.weight) || 0;
+    const rr = Number(s.right?.reps) || 0;
+    return lw * lr + rw * rr;
+  }
+  return (Number(s.weight) || 0) * (Number(s.reps) || 0);
+}
+
+// 세트당 총 유지 시간(초) (편측: L + R 합산, 일반: durationSeconds)
+export function getSetTotalDurationSeconds(s) {
+  if (!s) return 0;
+  if (isUnilateralSet(s)) {
+    return (Number(s.left?.durationSeconds) || 0) + (Number(s.right?.durationSeconds) || 0);
+  }
+  return Number(s.durationSeconds) || 0;
+}
+
+// 세트당 단일 측 최장 유지 시간(초) (편측: max(L, R), 일반: durationSeconds)
+export function getSetMaxDurationSeconds(s) {
+  if (!s) return 0;
+  if (isUnilateralSet(s)) {
+    return Math.max(
+      Number(s.left?.durationSeconds) || 0,
+      Number(s.right?.durationSeconds) || 0
+    );
+  }
+  return Number(s.durationSeconds) || 0;
+}
+
+// 세트 내 단일 측 기준 최고 무게·최고 횟수·최고 추정 1RM 추출 (편측/일반 공용)
+export function getSetPeakMetrics(s, exercise = null) {
+  if (!s) {
+    return {
+      maxWeight: 0,
+      maxWeightReps: 0,
+      maxReps: 0,
+      maxRepsWeight: 0,
+      max1RM: null,
+      max1RMWeight: 0,
+      max1RMReps: 0,
+      maxDuration: 0,
+      totalDuration: 0,
+    };
+  }
+
+  if (isDurationExercise(exercise)) {
+    return {
+      maxWeight: 0,
+      maxWeightReps: 0,
+      maxReps: 0,
+      maxRepsWeight: 0,
+      max1RM: null,
+      max1RMWeight: 0,
+      max1RMReps: 0,
+      maxDuration: getSetMaxDurationSeconds(s),
+      totalDuration: getSetTotalDurationSeconds(s),
+    };
+  }
+
+  const sides = isUnilateralSet(s)
+    ? [s.left, s.right].filter(Boolean)
+    : [{ weight: s.weight, reps: s.reps }];
+
+  let maxWeight = 0;
+  let maxWeightReps = 0;
+  let maxReps = 0;
+  let maxRepsWeight = 0;
+  let max1RM = null;
+  let max1RMWeight = 0;
+  let max1RMReps = 0;
+
+  for (const side of sides) {
+    const w = Number(side?.weight) || 0;
+    const r = Number(side?.reps) || 0;
+    if (w > maxWeight || (w === maxWeight && r > maxWeightReps)) {
+      maxWeight = w;
+      maxWeightReps = r;
+    }
+    if (r > maxReps || (r === maxReps && w > maxRepsWeight)) {
+      maxReps = r;
+      maxRepsWeight = w;
+    }
+    const rm = calculate1RM(w, r);
+    if (rm !== null && (max1RM === null || rm > max1RM)) {
+      max1RM = rm;
+      max1RMWeight = w;
+      max1RMReps = r;
+    }
+  }
+
+  return {
+    maxWeight,
+    maxWeightReps,
+    maxReps,
+    maxRepsWeight,
+    max1RM,
+    max1RMWeight,
+    max1RMReps,
+    maxDuration: 0,
+    totalDuration: 0,
+  };
+}
+
+// 편측 좌우 편차 텍스트 생성 (예: "L -1회", "R +1.5kg", "L -5초")
+export function getUnilateralAsymmetryLabel(s, exercise = null) {
+  if (!s || !isUnilateralSet(s)) return null;
+  const isDur = isDurationExercise(exercise);
+
+  if (isDur) {
+    const lSec = Number(s.left?.durationSeconds);
+    const rSec = Number(s.right?.durationSeconds);
+    if (!Number.isFinite(lSec) || !Number.isFinite(rSec) || lSec <= 0 || rSec <= 0) {
+      return null;
+    }
+    const diff = Math.round(lSec - rSec);
+    if (diff === 0) return null;
+    return diff < 0 ? `L -${Math.abs(diff)}초` : `R -${Math.abs(diff)}초`;
+  }
+
+  const parts = [];
+  const hasLw = s.left?.weight !== null && s.left?.weight !== undefined && s.left?.weight !== '';
+  const hasRw = s.right?.weight !== null && s.right?.weight !== undefined && s.right?.weight !== '';
+  if (hasLw && hasRw) {
+    const lw = Number(s.left.weight);
+    const rw = Number(s.right.weight);
+    if (Number.isFinite(lw) && Number.isFinite(rw) && lw !== rw) {
+      const diff = Number((rw - lw).toFixed(2));
+      const absDiff = Math.abs(diff);
+      const formatted = formatNumber(absDiff, absDiff % 1 ? 1 : 0);
+      parts.push(diff > 0 ? `R +${formatted}kg` : `L +${formatted}kg`);
+    }
+  }
+
+  const lr = Number(s.left?.reps);
+  const rr = Number(s.right?.reps);
+  if (Number.isFinite(lr) && Number.isFinite(rr) && lr > 0 && rr > 0 && lr !== rr) {
+    const diff = Math.round(lr - rr);
+    parts.push(diff < 0 ? `L -${Math.abs(diff)}회` : `R -${Math.abs(diff)}회`);
+  }
+
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+// 목표 달성·증량 가능 여부 판정 (편측 종목은 L·R 전 세트가 완료 및 목표치 충족 시에만 달성)
+export function evaluateProgressionTarget(sets, target, exercise = null) {
+  const isDur = isDurationExercise(exercise);
+  const isUni = isUnilateralExercise(exercise);
+  const targetSets = Math.max(0, Number(target?.targetSets) || 0);
+  const targetValue = isDur
+    ? Math.max(0, Number(target?.targetDurationSeconds) || 0)
+    : Math.max(0, Number(target?.targetReps) || 0);
+
+  if (targetSets <= 0 || targetValue <= 0) {
+    return {
+      hasTarget: false,
+      achieved: false,
+      completedSets: 0,
+      partialSets: 0,
+      metCount: 0,
+      targetSets,
+      targetValue,
+      isDuration: isDur,
+      isUnilateral: isUni,
+    };
+  }
+
+  const list = Array.isArray(sets) ? sets : [];
+  let completedSets = 0;
+  let partialSets = 0;
+  let metCount = 0;
+
+  for (const s of list) {
+    if (isUni || isUnilateralSet(s)) {
+      const bothDone = Boolean(s.left?.done && s.right?.done);
+      if (bothDone) {
+        completedSets += 1;
+        if (isDur) {
+          const lSec = Number(s.left?.durationSeconds) || 0;
+          const rSec = Number(s.right?.durationSeconds) || 0;
+          if (lSec >= targetValue && rSec >= targetValue) {
+            metCount += 1;
+          }
+        } else {
+          const lReps = Number(s.left?.reps) || 0;
+          const rReps = Number(s.right?.reps) || 0;
+          if (lReps >= targetValue && rReps >= targetValue) {
+            metCount += 1;
+          }
+        }
+      } else if (isSetPartiallyCompleted(s)) {
+        partialSets += 1;
+      }
+    } else if (isSetRecorded(s)) {
+      completedSets += 1;
+      if (isDur) {
+        if ((Number(s.durationSeconds) || 0) >= targetValue) metCount += 1;
+      } else if ((Number(s.reps) || 0) >= targetValue) {
+        metCount += 1;
+      }
+    }
+  }
+
+  return {
+    hasTarget: true,
+    achieved: completedSets >= targetSets && metCount >= targetSets,
+    completedSets,
+    partialSets,
+    metCount,
+    targetSets,
+    targetValue,
+    isDuration: isDur,
+    isUnilateral: isUni,
+  };
 }
 
 export function isCardioLogRecorded(log) {
@@ -330,7 +625,25 @@ export function getEffectiveCardioZone(log, exercise) {
   return exercise?.zone && CARDIO_ZONE_META[exercise.zone] ? exercise.zone : null;
 }
 
+export function formatUnilateralSideShort(side, exercise) {
+  if (!side || typeof side !== 'object') return '-';
+  if (isDurationExercise(exercise)) {
+    return formatDurationSeconds(side.durationSeconds) || '-';
+  }
+  const hasW = side.weight !== null && side.weight !== undefined && side.weight !== '';
+  const hasR = side.reps !== null && side.reps !== undefined && side.reps !== '';
+  if (!hasW && !hasR) return '-';
+  const wText = hasW ? formatWeightDisplay(side.weight, exercise?.equipment) : '-';
+  const rText = hasR ? side.reps : '-';
+  return `${wText}×${rText}`;
+}
+
 export function formatSetMetricShort(set, exercise) {
+  if (isUnilateralSet(set)) {
+    const lText = formatUnilateralSideShort(set.left, exercise);
+    const rText = formatUnilateralSideShort(set.right, exercise);
+    return `L ${lText} / R ${rText}`;
+  }
   if (isDurationExercise(exercise)) {
     return formatDurationSeconds(set?.durationSeconds) || '-';
   }

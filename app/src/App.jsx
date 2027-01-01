@@ -316,6 +316,7 @@ export default function App() {
     equipment,
     machineBrand,
     trackingType = 'weight',
+    isUnilateral = false,
   }) => {
     if (!bodyParts.includes(bodyPart)) setBodyParts((prev) => [...prev, bodyPart]);
     if (!bodyPartColors[bodyPart]) {
@@ -334,13 +335,14 @@ export default function App() {
         equipment,
         machineBrand: machineBrand || '',
         trackingType: trackingType === 'duration' ? 'duration' : 'weight',
+        isUnilateral: Boolean(isUnilateral),
       },
     ]);
   };
 
   const handleUpdateExercise = (
     exerciseId,
-    { bodyPart, name, equipment, machineBrand, trackingType = 'weight' }
+    { bodyPart, name, equipment, machineBrand, trackingType = 'weight', isUnilateral = false }
   ) => {
     setExercises((prev) =>
       prev.map((ex) =>
@@ -352,6 +354,7 @@ export default function App() {
               equipment,
               machineBrand: equipment === 'machine' ? machineBrand || '' : '',
               trackingType: trackingType === 'duration' ? 'duration' : 'weight',
+              isUnilateral: Boolean(isUnilateral),
             }
           : ex
       )
@@ -1304,18 +1307,44 @@ export default function App() {
         if (!strengthEx) return;
         if (strategy === 'append' && existingStrengthIds.has(it.exerciseId)) return;
         const count = Math.max(1, Number(it.targetSets) || 1);
+        const isUni = Boolean(strengthEx.isUnilateral);
+        const isDur = strengthEx.trackingType === 'duration';
         for (let i = 0; i < count; i += 1) {
-          newSets.push({
-            id: generateId(`rset_${i}`),
-            date: selectedDate,
-            exerciseId: it.exerciseId,
-            setOrder: i + 1,
-            weight: null,
-            reps: null,
-            ...(strengthEx.trackingType === 'duration' ? { durationSeconds: null } : {}),
-            memo: '',
-            isBlankRoutine: true,
-          });
+          if (isUni) {
+            newSets.push({
+              id: generateId(`rset_${i}`),
+              date: selectedDate,
+              exerciseId: it.exerciseId,
+              setOrder: i + 1,
+              isUnilateral: true,
+              left: {
+                weight: null,
+                reps: null,
+                durationSeconds: null,
+                done: false,
+              },
+              right: {
+                weight: null,
+                reps: null,
+                durationSeconds: null,
+                done: false,
+              },
+              memo: '',
+              isBlankRoutine: true,
+            });
+          } else {
+            newSets.push({
+              id: generateId(`rset_${i}`),
+              date: selectedDate,
+              exerciseId: it.exerciseId,
+              setOrder: i + 1,
+              weight: null,
+              reps: null,
+              ...(isDur ? { durationSeconds: null } : {}),
+              memo: '',
+              isBlankRoutine: true,
+            });
+          }
         }
       } else if (it.type === 'cardio') {
         const cardioEx = cardioExercises.find((e) => e.id === it.exerciseId);
@@ -1347,6 +1376,24 @@ export default function App() {
     window.scrollTo({ top: 0 });
     showToast(`${WEEKDAY_LABELS[dow]}요일 루틴을 불러왔습니다.`);
   };
+
+  const getRoutineTargetForExercise = useCallback(
+    (dateKey, exerciseId) => {
+      if (!dateKey || !exerciseId) return null;
+      const dow = parseDateKey(dateKey).getDay();
+      const dayItems = weeklyRoutines[dow] || [];
+      const exact = dayItems.find((it) => it.type === 'strength' && it.exerciseId === exerciseId);
+      if (exact) return exact;
+      for (let d = 0; d <= 6; d += 1) {
+        const found = (weeklyRoutines[d] || []).find(
+          (it) => it.type === 'strength' && it.exerciseId === exerciseId
+        );
+        if (found) return found;
+      }
+      return null;
+    },
+    [weeklyRoutines]
+  );
 
   // 루틴 관리 핸들러
   const handleAddDayItem = (dow, item) => {
@@ -2142,6 +2189,10 @@ export default function App() {
                 allSetsForExercise={workoutSets.filter(
                   (s) => s.exerciseId === activeAnalysisExercise.id
                 )}
+                routineTarget={getRoutineTargetForExercise(
+                  analysisWorkoutView.dateKey,
+                  activeAnalysisExercise.id
+                )}
                 pinnedMemo={pinnedMemos[activeAnalysisExercise.id] || ''}
                 backLabel={
                   analysisSubScreen === 'monthlyMemos'
@@ -2423,6 +2474,7 @@ export default function App() {
                   allSetsForExercise={workoutSets.filter(
                     (s) => s.exerciseId === activeExercise.id
                   )}
+                  routineTarget={getRoutineTargetForExercise(selectedDate, activeExercise.id)}
                   pinnedMemo={pinnedMemos[activeExercise.id] || ''}
                   backLabel="뒤로 가기"
                   onBack={() => {

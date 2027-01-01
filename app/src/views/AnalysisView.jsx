@@ -5,8 +5,10 @@ import {
   formatDuration,
   formatDurationSeconds,
   isDurationExercise,
-  calculate1RM,
   isSetRecorded,
+  isSetCompleted,
+  getSetVolume,
+  getSetPeakMetrics,
   isCardioLogRecorded,
   formatNumber,
   getBodyPartHexColor,
@@ -103,12 +105,9 @@ export default function AnalysisView({
     for (const s of filteredSets) {
       const ex = exerciseMap[s.exerciseId];
       if (!ex) continue;
-      const isDur = isDurationExercise(ex);
-      const w = isDur ? 0 : Number(s.weight) || 0;
-      const r = isDur ? 0 : Number(s.reps) || 0;
-      const dur = isDur ? Number(s.durationSeconds) || 0 : 0;
-      const vol = w * r;
-      const rm = isDur ? null : calculate1RM(w, r);
+      const peak = getSetPeakMetrics(s, ex);
+      const vol = getSetVolume(s, ex);
+      const completedIncrement = isSetCompleted(s) ? 1 : 0;
 
       if (!dateMap[s.date]) {
         dateMap[s.date] = {
@@ -125,13 +124,13 @@ export default function AnalysisView({
       }
       const bucket = dateMap[s.date];
       bucket.volume += vol;
-      bucket.setCount += 1;
-      if (w > bucket.maxWeight) bucket.maxWeight = w;
-      if (r > bucket.maxReps) bucket.maxReps = r;
-      if (dur > bucket.maxDuration) bucket.maxDuration = dur;
-      bucket.totalDuration += dur;
-      if (rm !== null && (bucket.max1RM === null || rm > bucket.max1RM)) {
-        bucket.max1RM = rm;
+      bucket.setCount += completedIncrement;
+      if (peak.maxWeight > bucket.maxWeight) bucket.maxWeight = peak.maxWeight;
+      if (peak.maxReps > bucket.maxReps) bucket.maxReps = peak.maxReps;
+      if (peak.maxDuration > bucket.maxDuration) bucket.maxDuration = peak.maxDuration;
+      bucket.totalDuration += peak.totalDuration;
+      if (peak.max1RM !== null && (bucket.max1RM === null || peak.max1RM > bucket.max1RM)) {
+        bucket.max1RM = peak.max1RM;
       }
 
       if (!bucket.exerciseGroups[ex.id]) {
@@ -145,9 +144,9 @@ export default function AnalysisView({
       }
       bucket.exerciseGroups[ex.id].sets.push(s);
       bucket.exerciseGroups[ex.id].volume += vol;
-      bucket.exerciseGroups[ex.id].totalDuration += dur;
-      if (dur > bucket.exerciseGroups[ex.id].maxDuration) {
-        bucket.exerciseGroups[ex.id].maxDuration = dur;
+      bucket.exerciseGroups[ex.id].totalDuration += peak.totalDuration;
+      if (peak.maxDuration > bucket.exerciseGroups[ex.id].maxDuration) {
+        bucket.exerciseGroups[ex.id].maxDuration = peak.maxDuration;
       }
     }
 

@@ -6,6 +6,7 @@ import {
   splitDurationSeconds,
   combineDurationSeconds,
   isDurationExercise,
+  isUnilateralExercise,
   getBodyPartHexColor,
   getEquipmentStyle,
   getCardioStyle,
@@ -182,6 +183,11 @@ export default function RoutineItemModal({
                           {isDurationExercise(ex) && (
                             <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] rounded-md border border-stone-200 bg-[#FAF9F6] text-stone-600 font-semibold">
                               시간
+                            </span>
+                          )}
+                          {isUnilateralExercise(ex) && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] rounded-md border border-stone-200 bg-[#FAF9F6] text-stone-600 font-semibold">
+                              편측
                             </span>
                           )}
                           <EquipmentBadge

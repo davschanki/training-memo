@@ -5,6 +5,7 @@ import {
   formatDuration,
   formatDurationSeconds,
   isDurationExercise,
+  isUnilateralExercise,
   getBodyPartHexColor,
   getEquipmentStyle,
   getCardioStyle,
@@ -730,6 +731,11 @@ export default function RoutineView({
                               <p className="text-xs font-bold text-stone-900 truncate">
                                 {ex.name}
                               </p>
+                              {isStrength && isUnilateralExercise(ex) && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] rounded-md border border-stone-200 bg-[#FAF9F6] text-stone-600 font-semibold shrink-0">
+                                  편측
+                                </span>
+                              )}
                             </div>
                             <p className="text-[11px] text-stone-500 tabular-nums mt-0.5">
                               {isStrength

@@ -6,8 +6,9 @@ import {
   formatDuration,
   formatDurationSeconds,
   isDurationExercise,
-  calculate1RM,
   isSetRecorded,
+  isSetCompleted,
+  getSetPeakMetrics,
   formatNumber,
   formatWeightDisplay,
   getCardioZoneStyle,
@@ -481,37 +482,48 @@ export function BestRecordModal({ exercise, allSetsForExercise, equipmentStyle, 
     const dailyDurationMap = {};
 
     for (const s of sorted) {
+      const peak = getSetPeakMetrics(s, exercise);
       if (isDuration) {
-        const dur = Number(s.durationSeconds) || 0;
-        if (dur > 0) {
-          totalDurationSets += 1;
-          if (!maxDuration || dur > maxDuration.value) {
-            maxDuration = { value: dur, date: s.date };
+        if (peak.maxDuration > 0 || peak.totalDuration > 0) {
+          const completedInc = isSetCompleted(s) ? 1 : 0;
+          totalDurationSets += completedInc;
+          if (peak.maxDuration > 0 && (!maxDuration || peak.maxDuration > maxDuration.value)) {
+            maxDuration = { value: peak.maxDuration, date: s.date };
           }
           if (!dailyDurationMap[s.date]) {
             dailyDurationMap[s.date] = { total: 0, sets: 0, date: s.date };
           }
-          dailyDurationMap[s.date].total += dur;
-          dailyDurationMap[s.date].sets += 1;
+          dailyDurationMap[s.date].total += peak.totalDuration;
+          dailyDurationMap[s.date].sets += completedInc;
         }
         continue;
       }
 
-      const w = Number(s.weight) || 0;
-      const r = Number(s.reps) || 0;
-      if (w > 0) {
-        if (!maxWeight || w > maxWeight.value || (w === maxWeight.value && r > maxWeight.reps)) {
-          maxWeight = { value: w, reps: r, date: s.date };
+      if (peak.maxWeight > 0) {
+        if (
+          !maxWeight ||
+          peak.maxWeight > maxWeight.value ||
+          (peak.maxWeight === maxWeight.value && peak.maxWeightReps > maxWeight.reps)
+        ) {
+          maxWeight = { value: peak.maxWeight, reps: peak.maxWeightReps, date: s.date };
         }
       }
-      if (r > 0) {
-        if (!maxReps || r > maxReps.value || (r === maxReps.value && w > maxReps.weight)) {
-          maxReps = { value: r, weight: w, date: s.date };
+      if (peak.maxReps > 0) {
+        if (
+          !maxReps ||
+          peak.maxReps > maxReps.value ||
+          (peak.maxReps === maxReps.value && peak.maxRepsWeight > maxReps.weight)
+        ) {
+          maxReps = { value: peak.maxReps, weight: peak.maxRepsWeight, date: s.date };
         }
       }
-      const rm = calculate1RM(w, r);
-      if (rm !== null && (!max1RM || rm > max1RM.value)) {
-        max1RM = { value: rm, weight: w, reps: r, date: s.date };
+      if (peak.max1RM !== null && (!max1RM || peak.max1RM > max1RM.value)) {
+        max1RM = {
+          value: peak.max1RM,
+          weight: peak.max1RMWeight,
+          reps: peak.max1RMReps,
+          date: s.date,
+        };
       }
     }
 
@@ -524,7 +536,7 @@ export function BestRecordModal({ exercise, allSetsForExercise, equipmentStyle, 
     }
 
     return { maxWeight, maxReps, max1RM, maxDuration, maxDailyDuration, totalDurationSets };
-  }, [allSetsForExercise, isDuration]);
+  }, [allSetsForExercise, isDuration, exercise]);
 
   return (
     <div

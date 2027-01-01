@@ -146,6 +146,7 @@ export function ExerciseFormModal({
   const [trackingType, setTrackingType] = useState(
     initialExercise?.trackingType === 'duration' ? 'duration' : 'weight'
   );
+  const [isUnilateral, setIsUnilateral] = useState(Boolean(initialExercise?.isUnilateral));
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleSubmit = (e) => {
@@ -169,14 +170,22 @@ export function ExerciseFormModal({
         ex.name === trimmedName &&
         ex.equipment === equipment &&
         (ex.machineBrand || '') === brand &&
-        (ex.trackingType || 'weight') === trackingType
+        (ex.trackingType || 'weight') === trackingType &&
+        Boolean(ex.isUnilateral) === isUnilateral
     );
     if (isDuplicate) {
       setErrorMsg('동일한 부위·종목·장비 조합이 이미 등록되어 있습니다.');
       return;
     }
 
-    onSubmit({ bodyPart: part, name: trimmedName, equipment, machineBrand: brand, trackingType });
+    onSubmit({
+      bodyPart: part,
+      name: trimmedName,
+      equipment,
+      machineBrand: brand,
+      trackingType,
+      isUnilateral,
+    });
     onClose();
   };
 
@@ -334,6 +343,33 @@ export function ExerciseFormModal({
               })}
             </div>
           </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isUnilateral}
+            onClick={() => {
+              setIsUnilateral((prev) => !prev);
+              setErrorMsg('');
+            }}
+            className="w-full px-3 py-2.5 rounded-xl border border-stone-200 bg-[#FAF9F6] flex items-center justify-between gap-2.5 text-left active:bg-stone-100 transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-stone-800 leading-snug">
+                원암/편측 운동 (좌·우 1세트 묶기)
+              </p>
+              <p className="text-[10px] text-stone-400 mt-0.5 leading-snug">
+                L·R을 각각 기록하고 1세트로 집계
+              </p>
+            </div>
+            <span
+              className={`w-9 h-5 rounded-full p-0.5 flex items-center transition-colors shrink-0 ${
+                isUnilateral ? 'bg-stone-900 justify-end' : 'bg-stone-300 justify-start'
+              }`}
+            >
+              <span className="w-4 h-4 rounded-full bg-white shadow-sm block" />
+            </span>
+          </button>
 
           {errorMsg && <p className="text-xs font-semibold text-rose-600">{errorMsg}</p>}
 

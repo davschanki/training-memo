@@ -6,8 +6,16 @@ import {
   formatDuration,
   formatDurationSeconds,
   isDurationExercise,
+  isUnilateralExercise,
+  isUnilateralSet,
   calculate1RM,
   isSetRecorded,
+  isSetCompleted,
+  isSetPartiallyCompleted,
+  countLogicalSets,
+  getSetVolume,
+  getUnilateralAsymmetryLabel,
+  formatSetMetricShort,
   formatNumber,
   getBodyPartHexColor,
   getEquipmentStyle,
@@ -310,7 +318,7 @@ export default function DateDetailView({
         groupOrder.push(ex.id);
       }
       if (isSetRecorded(s)) {
-        const vol = (Number(s.weight) || 0) * (Number(s.reps) || 0);
+        const vol = getSetVolume(s, ex);
         totalVolume += vol;
         groups[ex.id].volume += vol;
       }
@@ -332,9 +340,21 @@ export default function DateDetailView({
       0
     );
 
+    const strengthLogical = countLogicalSets(
+      daySets.filter((s) => Boolean(exerciseMap[s.exerciseId]))
+    );
+    const hasAnyRecordedStrength = daySets.some(
+      (s) => Boolean(exerciseMap[s.exerciseId]) && isSetRecorded(s)
+    );
+
     const summaryParts = [];
     if (strengthList.length > 0) {
-      summaryParts.push(`근력 ${strengthList.length}종목 ${daySets.length}세트`);
+      const setLabel = !hasAnyRecordedStrength
+        ? `${strengthLogical.total}세트`
+        : `${strengthLogical.completed}세트${
+            strengthLogical.partial > 0 ? ` (부분 ${strengthLogical.partial})` : ''
+          }`;
+      summaryParts.push(`근력 ${strengthList.length}종목 ${setLabel}`);
     }
     if (cardioList.length > 0) {
       const dStr = formatDuration(cardioTotalMins);
@@ -669,6 +689,11 @@ export default function DateDetailView({
                               colorStyle={eqStyle}
                               compact
                             />
+                            {isUnilateralExercise(exercise) && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] rounded-md border border-stone-200 bg-[#FAF9F6] text-stone-600 font-semibold shrink-0">
+                                편측
+                              </span>
+                            )}
                             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-400 shrink-0">
                               <span
                                 className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -682,7 +707,51 @@ export default function DateDetailView({
                         </button>
 
                         <div className="px-3 py-2">
-                          {isDurationExercise(exercise) ? (
+                          {sets.some((s) => isUnilateralSet(s)) ? (
+                            <div className="divide-y divide-stone-100">
+                              {sets.map((s) => {
+                                const hasMemo = Boolean(s.memo && s.memo.trim());
+                                const isPartial = isSetPartiallyCompleted(s);
+                                const isDone = isSetCompleted(s);
+                                const asym = getUnilateralAsymmetryLabel(s, exercise);
+                                return (
+                                  <div key={s.id} className="py-2 space-y-1">
+                                    <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        <span className="font-bold text-stone-500 shrink-0">
+                                          {s.setOrder}세트
+                                        </span>
+                                        <span className="font-semibold text-stone-900 truncate">
+                                          {formatSetMetricShort(s, exercise)}
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        {isPartial && (
+                                          <span className="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-700">
+                                            부분 1/2
+                                          </span>
+                                        )}
+                                        {asym && (
+                                          <span className="px-1.5 py-0.5 rounded-md bg-[#FAF9F6] border border-stone-200 text-[10px] font-semibold text-stone-600">
+                                            {asym}
+                                          </span>
+                                        )}
+                                        {isDone && !asym && (
+                                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {hasMemo && (
+                                      <div className="px-2.5 py-1 rounded-lg bg-[#FAF9F6] border border-stone-200/70 text-[11px] text-stone-600 leading-relaxed">
+                                        {s.memo}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : isDurationExercise(exercise) ? (
                             <>
                               <div className="grid grid-cols-[44px_1fr] gap-1 pb-1.5 border-b border-stone-100 text-[10px] font-semibold text-stone-400 text-center">
                                 <span>세트</span>
